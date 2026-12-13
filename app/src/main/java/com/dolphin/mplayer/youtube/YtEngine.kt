@@ -340,12 +340,14 @@ object YtEngine : YtService.Source {
         tracks.clear()
         tracks.add(Track(videoId, title, artistOf(subtitle), thumb, list))
         queueList = list
+        // setMediaItem 안에서 onMediaItemTransition → extendIfNeeded 가 바로 불리므로 그 전에 막아 둔다
+        // (0.90 은 뒤에 켜서, 이어 듣기 때 '라디오 이어 붙임' 이 먼저 와 재생 목록을 버리고 믹스 첫 곡으로 돌아감)
+        queueLoading = true
         p.shuffleModeEnabled = false
         p.setMediaItem(item(tracks[0]), startMs)
         p.prepare()
         p.play()
         publishMetadata()
-        queueLoading = true
         api.execute { loadQueue(videoId, list, shuffle) }
     }
 

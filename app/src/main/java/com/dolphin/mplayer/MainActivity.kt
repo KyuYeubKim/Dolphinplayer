@@ -154,6 +154,8 @@ class MainActivity : Activity() {
     private var carShown = false
     /** 재생 중 패널을 옆으로 밀어 앨범 이미지를 보는 중 (멈춰서 패널이 닫히면 풀림 → 다음 재생 땐 다시 패널) */
     private var carUserCover = false
+    /** 멈춰 있을 때 앨범 이미지를 옆으로 밀어 패널을 연 상태 (0.91) — 다시 밀거나 재생이 시작되면 풀림 */
+    private var carUserPanel = false
     private var carRetryAt = 0L
     private var lastCoverDp = 260
     // 즐겨찾기 바로 재생 (0.64): 재생 앱 이름 아래 버튼 줄
@@ -439,8 +441,15 @@ class MainActivity : Activity() {
             carRetryAt = SystemClock.elapsedRealtime() + 30_000
             setCarShown(false)
         }, onSwipe = {
-            carUserCover = true
-            updateCarPanel()
+            if (carUserPanel && !isPlayingNow()) {
+                // 멈춘 채 밀어서 연 패널 → 바로 앨범 이미지로
+                carUserPanel = false
+                main.removeCallbacks(carHide)
+                setCarShown(false)
+            } else {
+                carUserCover = true
+                updateCarPanel()
+            }
         })
         (playerContent as LinearLayout).addView(carPanel.view,
             (playerContent as LinearLayout).indexOfChild(cover) + 1,
@@ -923,15 +932,23 @@ class MainActivity : Activity() {
     }
 
     /** 설정에서 켰고 · 재생 중이고 · 플레이 화면이 보일 때만 앨범 이미지 대신 패널 (멈추면 1.5초 뒤 앨범 이미지 — 곡 넘김 때 깜빡이지 않게) */
+    private fun isPlayingNow(): Boolean {
+        val st = controller?.playbackState?.state
+        return st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+    }
+
+    private fun carAllowed() = resumed && CarPanel.isEnabled(this) && playerPane.visibility == View.VISIBLE &&
+        SystemClock.elapsedRealtime() >= carRetryAt
+
     private fun updateCarPanel() {
         if (!::carPanel.isInitialized) return
-        val st = controller?.playbackState?.state
-        val playing = st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
-        val allowed = resumed && CarPanel.isEnabled(this) && playerPane.visibility == View.VISIBLE &&
-            SystemClock.elapsedRealtime() >= carRetryAt
+        val playing = isPlayingNow()
+        val allowed = carAllowed()
         main.removeCallbacks(carHide)
+        if (playing) carUserPanel = false // 재생이 시작되면 평소 규칙대로 (멈추면 1.5초 뒤 앨범 이미지)
         when {
             allowed && playing -> setCarShown(!carUserCover)
+            allowed && carUserPanel -> setCarShown(true) // 멈춰 있어도 밀어서 연 패널은 그대로 (0.91)
             allowed && (carShown || carUserCover) -> main.postDelayed(carHide, 1500)
             else -> setCarShown(false)
         }
@@ -1026,7 +1043,8 @@ class MainActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (listOpen) resetAutoClose() // 화면을 만지면 다시 셈
-        if (carUserCover) coverSwipe(ev)
+        // 재생 중 밀어서 앨범을 보는 중이거나, 멈춰 있어 패널이 닫혀 있을 때: 밀면 패널 (0.91 부터 멈춰 있어도)
+        if (carUserCover || (::carPanel.isInitialized && !carShown && carAllowed())) coverSwipe(ev)
         return super.dispatchTouchEvent(ev)
     }
 
@@ -1057,6 +1075,7 @@ class MainActivity : Activity() {
                 coverSwipeX = -1f
                 if (dx > dp(60) && dx > kotlin.math.abs(ev.rawY - coverSwipeY) * 1.5f) {
                     carUserCover = false
+                    if (!isPlayingNow()) carUserPanel = true
                     updateCarPanel()
                 }
             }
