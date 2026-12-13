@@ -654,8 +654,11 @@ object YtEngine : YtService.Source {
     /** 지금 나오는 영상의 실제 화질 글자 (360p · 라이브 …) */
     private var videoLabel = ""
 
-    /** 영상 재생: 전체화면을 먼저 열고, 영상 주소는 뒤에서 받아 바로 재생 */
-    fun playVideo(context: Context, videoId: String, title: String, subtitle: String, thumb: String) {
+    /**
+     * 영상 재생: 영상 화면을 먼저 열고, 영상 주소는 뒤에서 받아 바로 재생.
+     * open=false 는 이미 영상 화면에 있을 때 (다음 동영상 고름 · 자동 재생).
+     */
+    fun playVideo(context: Context, videoId: String, title: String, subtitle: String, thumb: String, open: Boolean = true) {
         start(context)
         if (loggedIn != true) return emit(JSONObject().put("type", "error").put("cmd", "play").put("message", app.getString(R.string.yt_need_login)))
         if (music?.isPlaying == true) { musicInterrupted = true; music?.pause() }
@@ -666,11 +669,84 @@ object YtEngine : YtService.Source {
         p.stop()
         p.clearMediaItems()
         videoLabel = ""
+        watchedIds.remove(videoId); watchedIds.add(videoId)
+        while (watchedIds.size > 300) watchedIds.remove(watchedIds.first())
         publishMetadata(); publishState()
-        context.startActivity(Intent(context, VideoActivity::class.java).putExtra(VideoActivity.EXTRA_SOURCE, VideoActivity.SOURCE_YT)
+        if (open) context.startActivity(Intent(context, VideoActivity::class.java).putExtra(VideoActivity.EXTRA_SOURCE, VideoActivity.SOURCE_YT)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK.takeIf { context !is android.app.Activity } ?: 0))
         YtLog.e("영상 재생 요청 $videoId '$title'")
         loadVideo(t, 0L, play = true)
+        loadWatchNext(t)
+    }
+
+    // ---------- 영상: 다음 동영상 · 자동 재생 (0.92) ----------
+    // 0.91 까지는 영상이 끝나면 그대로 멈췄고, 영상 화면에 관련 영상이 없었다 (YouTube 앱과 다름).
+
+    /** 영상 화면 아래 정보 (채널 · 구독자 · 조회수 · 올린 때) — videoId 가 지금 영상일 때만 씀 */
+    class WatchInfo(val videoId: String, val channel: String, val channelThumb: String, val subs: String, val views: String, val date: String)
+
+    var watchInfo: WatchInfo? = null
+        private set
+    val currentVideoId: String? get() = videoTrack?.videoId
+    /** 지금 영상의 '다음 동영상' (메인 스레드에서만) */
+    val related = ArrayList<JSONObject>()
+    /** YouTube 가 고른 자동 재생 다음 영상 */
+    private var autoNext: JSONObject? = null
+    /** 이번에 본 영상 — 자동 재생이 본 영상으로 되돌아가 두 영상만 오가지 않게 */
+    private val watchedIds = LinkedHashSet<String>()
+    /** 영상 화면이 다시 그리도록 */
+    var onWatchChanged: (() -> Unit)? = null
+
+    fun isAutoplay(c: Context) = prefs(c).getBoolean("yt_autoplay", true)
+    fun setAutoplay(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("yt_autoplay", on).apply()
+        YtLog.e("자동 재생 ${if (on) "켬" else "끔"}")
+    }
+
+    private fun loadWatchNext(t: Track) {
+        related.clear(); autoNext = null; watchInfo = null
+        onWatchChanged?.invoke()
+        val t0 = SystemClock.elapsedRealtime()
+        api.execute {
+            val w = runCatching { YtApi.watchNext(app, t.videoId) }
+                .onFailure { YtLog.e("다음 동영상 받기 실패 ${t.videoId}: ${why(it)}") }.getOrNull() ?: return@execute
+            val first = w.getJSONArray("items").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            main.post {
+                if (videoTrack !== t) return@post
+                related.addAll(first)
+                autoNext = w.optJSONObject("autoplay")
+                watchInfo = WatchInfo(t.videoId, w.optString("channel"), w.optString("channelThumb"), w.optString("subs"),
+                    w.optString("views"), w.optString("date"))
+                YtLog.e("다음 동영상 ${first.size}개 (${SystemClock.elapsedRealtime() - t0}ms) · 자동 재생 다음=${autoNext?.optString("videoId") ?: "없음"}")
+                onWatchChanged?.invoke()
+            }
+            // 이어 받기 (한 번 더 30개 — 모두 약 60개)
+            val token = w.optString("next").takeIf { it.isNotEmpty() } ?: return@execute
+            val more = runCatching { YtApi.watchNextMore(app, token, t.videoId) }.getOrNull() ?: return@execute
+            val list = more.getJSONArray("items").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            main.post {
+                if (videoTrack !== t) return@post
+                val have = related.map { it.optString("videoId") }.toHashSet()
+                related.addAll(list.filter { have.add(it.optString("videoId")) })
+                onWatchChanged?.invoke()
+            }
+        }
+    }
+
+    /** 끝나면 틀 영상: YouTube 가 고른 것 → 없거나 이미 봤으면 '다음 동영상' 중 안 본 첫 영상 */
+    fun nextVideo(): JSONObject? {
+        autoNext?.takeIf { it.optString("videoId") !in watchedIds }?.let { a ->
+            return related.firstOrNull { it.optString("videoId") == a.optString("videoId") } ?: a
+        }
+        return related.firstOrNull { it.optString("videoId") !in watchedIds }
+    }
+
+    /** 다음 영상으로 (자동 재생 · 영상 화면의 '바로 재생'). 틀 것이 없으면 false */
+    fun playNextVideo(): Boolean {
+        val n = nextVideo() ?: return false
+        YtLog.e("자동 재생: 다음 영상 ${n.optString("videoId")} '${n.optString("title")}'")
+        playVideo(app, n.optString("videoId"), n.optString("title"), n.optString("subtitle"), n.optString("thumb"), open = false)
+        return true
     }
 
     /** 화질을 바꾸면 지금 보던 곳에서 새 화질로 이어서 (새 주소를 받는 동안은 지금 화질로 계속 나옴) */
@@ -726,7 +802,11 @@ object YtEngine : YtService.Source {
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (active == Site.VIDEO) publishState() }
             override fun onPlaybackStateChanged(state: Int) {
                 if (active == Site.VIDEO) publishState()
-                if (state == Player.STATE_ENDED && videoTrack != null && !videoOnScreen) selectMusicQuietly()
+                // 화면 없이 소리만 듣던 영상이 끝남: 자동 재생이면 다음 영상(소리만), 아니면 플레이 화면을 음악으로.
+                // 영상 화면이 열려 있으면 그 화면이 '다음 동영상 5초' 를 보여 주고 넘김 (0.92)
+                if (state == Player.STATE_ENDED && videoTrack != null && !videoOnScreen) {
+                    if (!(isAutoplay(app) && videoLabel != "라이브" && playNextVideo())) selectMusicQuietly()
+                }
             }
             override fun onPlayerError(error: PlaybackException) {
                 YtLog.e("영상 재생 실패 '${videoTrack?.title}': ${error.errorCodeName}: ${why(error.cause ?: error)}")

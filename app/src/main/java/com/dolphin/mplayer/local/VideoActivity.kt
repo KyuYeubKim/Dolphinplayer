@@ -55,6 +55,9 @@ class VideoActivity : Activity() {
     private lateinit var seekRight: TextView
     private var dragging = false
     private var hideAt = 0L
+    /** YouTube 는 YouTube 앱 같은 영상 화면 (0.92): 영상 + 정보 + 다음 동영상. USB 영상은 null (전체 화면만) */
+    private var watch: com.dolphin.mplayer.youtube.YtWatchPage? = null
+    private var fullBtn: ImageButton? = null
 
     /** 두 번 누르기로 이동한 양 (같은 쪽을 계속 누르면 10초씩 더함) */
     private var seekSide = 0
@@ -96,7 +99,8 @@ class VideoActivity : Activity() {
         src = if (intent.getStringExtra(EXTRA_SOURCE) == SOURCE_YT) com.dolphin.mplayer.youtube.YtEngine.videoSource
         else LocalEngine.videoSource
         src.attach(surface)
-        findViewById<View>(R.id.videoBack).setOnClickListener { finish() }
+        if (intent.getStringExtra(EXTRA_SOURCE) == SOURCE_YT) setupWatchPage()
+        findViewById<View>(R.id.videoBack).setOnClickListener { if (watch?.fullscreen == true) setFullscreen(false) else finish() }
         val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
@@ -143,12 +147,14 @@ class VideoActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        watch?.start()
         main.post(ticker)
         com.dolphin.mplayer.StatusTicker.videoOnTop = true
     }
 
     override fun onPause() {
         super.onPause()
+        watch?.stop()
         main.removeCallbacks(ticker)
         com.dolphin.mplayer.StatusTicker.videoOnTop = false
     }
@@ -161,7 +167,38 @@ class VideoActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (qualityScrim.visibility == View.VISIBLE) closeQuality() else super.onBackPressed()
+        when {
+            qualityScrim.visibility == View.VISIBLE -> closeQuality()
+            watch?.fullscreen == true -> setFullscreen(false)
+            else -> super.onBackPressed()
+        }
+    }
+
+    /** YouTube 영상 화면: 영상 칸(videoRoot)을 YtWatchPage 안으로 옮기고, 아래 막대에 전체 화면 버튼 */
+    private fun setupWatchPage() {
+        (root.parent as ViewGroup).removeView(root)
+        val w = com.dolphin.mplayer.youtube.YtWatchPage(this, root)
+        watch = w
+        setContentView(w.root)
+        val dp = resources.displayMetrics.density
+        fullBtn = ImageButton(this).apply {
+            setBackgroundResource(R.drawable.bg_round_button)
+            setImageResource(R.drawable.ic_fullscreen)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setPadding((10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt())
+            contentDescription = getString(R.string.video_fullscreen)
+            setOnClickListener { setFullscreen(!w.fullscreen) }
+        }
+        (quality.parent as LinearLayout).addView(fullBtn, LinearLayout.LayoutParams((52 * dp).toInt(), (52 * dp).toInt()).apply {
+            marginStart = (8 * dp).toInt()
+        })
+    }
+
+    private fun setFullscreen(on: Boolean) {
+        val w = watch ?: return
+        w.setFullscreen(on)
+        fullBtn?.setImageResource(if (on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
+        showControls()
     }
 
     private fun jump(deltaMs: Long) {
@@ -250,6 +287,11 @@ class VideoActivity : Activity() {
 
     private fun render() {
         fitVideo()
+        watch?.let { w ->
+            w.tick(src.ended(), src.live())
+            // 영상 화면에서는 제목이 영상 아래에 있으니 영상 위 제목은 전체 화면일 때만
+            (title.parent as View).visibility = if (w.fullscreen) View.VISIBLE else View.INVISIBLE
+        }
         // 재생 중에만 저절로 숨김 (멈춰 있거나 막대를 끄는 중 · 화질 고르는 중이면 그대로)
         if (controls.visibility == View.VISIBLE && (src.playing || src.loading()) && !dragging && qualityScrim.visibility != View.VISIBLE &&
             SystemClock.elapsedRealtime() > hideAt) controls.visibility = View.GONE

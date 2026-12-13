@@ -149,6 +149,19 @@
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
+                <!-- YouTube 영상 화면: YouTube 앱처럼 오른쪽 위 검색 (0.92) -->
+                <ImageButton
+                    android:id="@+id/btnListSearch"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_round_button"
+                    android:contentDescription="@string/yt_video_search"
+                    android:padding="13dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_search"
+                    android:visibility="gone" />
+
             </LinearLayout>
 
             <View

@@ -162,6 +162,48 @@ object YtApi {
             .onEach { if (!playlistId.isNullOrEmpty() && it.optString("playlistId").isEmpty()) it.put("playlistId", playlistId) }
     }
 
+    /**
+     * 영상 화면의 '다음 동영상' (0.92, YouTube 앱의 관련 영상 목록). TV next 응답:
+     *   contents.singleColumnWatchNextResults.pivot = 3개씩 든 줄 10개(30개, 내 계정 기준) + 이어 받기 표(한 번 더 30개)
+     *   playerOverlays…playerOverlayAutoplayRenderer = 끝나면 자동으로 틀 다음 영상
+     *   videoMetadataRenderer = 채널 · 구독자 · 조회수 · 올린 때
+     * → {items, next(표 또는 ""), autoplay({videoId,title,subtitle} 또는 없음), channel, channelThumb, subs, views, date}
+     */
+    fun watchNext(c: Context, videoId: String): JSONObject {
+        val r = call(c, "next", JSONObject().put("videoId", videoId))
+        val pivot = find(r, "pivot").firstOrNull() ?: JSONObject()
+        val out = JSONObject().put("items", JSONArray(related(pivot, videoId)))
+            .put("next", find(pivot, "sectionListRenderer").firstNotNullOfOrNull { nextToken(it) }.orEmpty())
+        find(r, "playerOverlayAutoplayRenderer").firstOrNull()?.let { a ->
+            val vid = a.optString("videoId")
+            if (vid.length == 11 && vid != videoId) out.put("autoplay", JSONObject().put("kind", "song").put("videoId", vid)
+                .put("title", text(a.opt("videoTitle")).trim()).put("subtitle", text(a.opt("byline")).trim())
+                .put("thumb", "https://i.ytimg.com/vi/$vid/hqdefault.jpg"))
+        }
+        find(r, "videoMetadataRenderer").firstOrNull()?.let { m ->
+            val owner = m.optJSONObject("owner")?.optJSONObject("videoOwnerRenderer")
+            val vc = m.optJSONObject("viewCount")?.optJSONObject("videoViewCountRenderer")
+            out.put("channel", text(owner?.opt("title")).trim())
+                .put("channelThumb", thumb(owner?.optJSONObject("thumbnail")?.optJSONArray("thumbnails")))
+                .put("subs", text(owner?.opt("subscriberCountText")).trim())
+                .put("views", text(vc?.opt("shortViewCount")).ifEmpty { text(vc?.opt("viewCount")) }.trim())
+                .put("date", text(m.opt("dateText")).trim())
+        }
+        return out
+    }
+
+    /** '다음 동영상' 이어 받기 → {items, next} */
+    fun watchNextMore(c: Context, token: String, exclude: String): JSONObject {
+        val r = call(c, "next", JSONObject().put("continuation", token))
+        val cc = r.optJSONObject("continuationContents") ?: JSONObject()
+        return JSONObject().put("items", JSONArray(related(cc, exclude)))
+            .put("next", find(cc, "sectionListContinuation").firstNotNullOfOrNull { nextToken(it) }.orEmpty())
+    }
+
+    private fun related(o: Any, exclude: String): List<JSONObject> =
+        collect(o).filter { it.optString("kind") == "song" && it.optString("videoId").let { v -> v.length == 11 && v != exclude } }
+            .onEach { it.put("thumb", "https://i.ytimg.com/vi/${it.optString("videoId")}/hqdefault.jpg") }
+
     /** YouTube 영상 첫 화면: 맞춤 동영상 / 구독 / 기록 / 나중에 볼 동영상 */
     fun videoFeed(c: Context, browseId: String): JSONArray = shelves(call(c, "browse", JSONObject().put("browseId", browseId)))
 

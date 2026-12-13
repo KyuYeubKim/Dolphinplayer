@@ -65,7 +65,7 @@
     <string name="yt_play_failed">재생하지 못했습니다: %1$s</string>
     <string name="yt_video_failed">영상을 불러오지 못했습니다 (진단 로그에 이유)</string>
     <string name="yt_video_search">검색</string>
-    <string name="yt_video_home">맞춤 동영상</string>
+    <string name="yt_video_home">홈</string>
     <string name="yt_video_subs">구독</string>
     <string name="yt_video_history">기록</string>
     <string name="yt_video_later">나중에 볼 동영상</string>
@@ -102,6 +102,7 @@
     <string name="yt_search_desc">곡 · 아티스트 · 앨범 찾기</string>
     <string name="yt_search_recent">최근: %1$s</string>
     <string name="yt_search_hint">곡, 아티스트, 앨범</string>
+    <string name="yt_video_search_title">YouTube 검색</string>
     <string name="yt_search_go">검색</string>
     <string name="yt_search_title">검색: %1$s</string>
     <string name="yt_search_none">검색 결과가 없습니다</string>
@@ -280,4 +281,13 @@
     <string name="video_seek_back">◀◀\n%1$d초</string>
     <string name="video_seek_fwd">▶▶\n%1$d초</string>
     <string name="video_live">● 실시간</string>
+    <string name="video_fullscreen">전체 화면</string>
+    <string name="video_autoplay_on">자동재생 켬</string>
+    <string name="video_autoplay_off">자동재생 끔</string>
+    <string name="video_up_next">다음 동영상</string>
+    <string name="video_up_next_in">%1$d초 뒤 다음 동영상</string>
+    <string name="video_up_next_cancel">취소</string>
+    <string name="video_up_next_play">바로 재생</string>
+    <string name="video_related_loading">다음 동영상을 불러오는 중…</string>
+    <string name="video_info_line">%1$s · %2$s</string>
 </resources>

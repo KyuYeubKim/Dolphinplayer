@@ -434,6 +434,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.btnSource).setOnClickListener { showSources() }
         btnShuffle.setOnClickListener { toggleShuffle() }
         listPane = findViewById(R.id.listPane)
+        findViewById<View>(R.id.btnListSearch).setOnClickListener { askYtSearch() }
         playerPane = findViewById(R.id.playerPane)
         playerContent = findViewById(R.id.playerContent)
         carPanel = CarPanel(this, onUnavailable = {
@@ -1038,7 +1039,8 @@ class MainActivity : Activity() {
 
     private fun resetAutoClose() {
         main.removeCallbacks(autoClose)
-        if (listOpen && resumed) main.postDelayed(autoClose, autoCloseSec() * 1000L)
+        // YouTube 영상 목록은 YouTube 앱처럼 저절로 닫지 않음 (0.92 — 고르는 중에 10초 뒤 닫혀 버렸음)
+        if (listOpen && resumed && !ytVideoMode) main.postDelayed(autoClose, autoCloseSec() * 1000L)
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
@@ -2280,7 +2282,7 @@ class MainActivity : Activity() {
             setPadding(pad, dp(8), pad, 0)
         }
         val input = android.widget.EditText(this).apply {
-            hint = getString(R.string.yt_search_hint)
+            hint = if (ytVideoMode) "" else getString(R.string.yt_search_hint)
             textSize = 20f
             setSingleLine()
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
@@ -2314,7 +2316,7 @@ class MainActivity : Activity() {
         input.setOnEditorActionListener { v, _, _ -> go(v.text.toString()); true }
         searchDialogOpen = true
         dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.yt_search)
+            .setTitle(if (ytVideoMode) R.string.yt_video_search_title else R.string.yt_search)
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.yt_search_go, null)
             .setNegativeButton(R.string.close, null)
@@ -3655,6 +3657,7 @@ class MainActivity : Activity() {
     /** 목록 제목. logo = YouTube 영상 첫 화면 (제목 앞에 YouTube 표시) */
     private fun setHeader(text: String, logo: Boolean = false) {
         listHeader.text = text
+        findViewById<View>(R.id.btnListSearch).visibility = if (ytVideoMode) View.VISIBLE else View.GONE
         val start = if (logo) getDrawable(R.drawable.ic_logo_youtube)?.apply { setBounds(0, 0, dp(34), dp(34)) } else null
         val end = listHeader.compoundDrawablesRelative[2]
         listHeader.setCompoundDrawablesRelative(start, null, end, null)
@@ -3860,7 +3863,6 @@ class MainActivity : Activity() {
         const val SP_RECENT = "sp_recent_search"
         /** YouTube 영상 첫 화면 탭: browse id → 이름 (search = 검색 창) */
         val YT_VIDEO_TABS = listOf(
-            "search" to R.string.yt_video_search,
             "FEwhat_to_watch" to R.string.yt_video_home,
             "FEsubscriptions" to R.string.yt_video_subs,
             "FEhistory" to R.string.yt_video_history,
