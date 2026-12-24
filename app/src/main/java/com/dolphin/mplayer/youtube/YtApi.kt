@@ -71,8 +71,8 @@ object YtApi {
 
     /** 일반 YouTube 의 '음악' 채널 (youtube.com/music) — YouTube Music 공식 재생목록이 칸별로 있음. 로그인 없이 (WEB) */
     private const val MUSIC_CHANNEL = "UC-9-kyTW8ZkZNDHQJ6FgpwQ"
-    private const val WEB_VERSION = "2.20251027.01.00"
-    private const val WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+    internal const val WEB_VERSION = "2.20251027.01.00"
+    internal const val WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
     private fun musicChannel(): JSONArray {
         val body = JSONObject().put("browseId", MUSIC_CHANNEL).put("context", JSONObject().put("client", JSONObject()

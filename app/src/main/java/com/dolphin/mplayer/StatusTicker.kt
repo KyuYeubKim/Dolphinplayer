@@ -110,6 +110,7 @@ class StatusTicker(private val ctx: Context) {
         PlaybackState.STATE_SKIPPING_TO_NEXT, PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM,
     )
 
+    private val onHangulName: () -> Unit = { render() }
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> watch(list) }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == PREF_KEY || key == REFRESH) render()
@@ -119,6 +120,7 @@ class StatusTicker(private val ctx: Context) {
     fun start() {
         running = true
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        HangulNames.addListener(onHangulName)
         runCatching {
             sessions.addOnActiveSessionsChangedListener(sessionsListener, component, main)
             watch(sessions.getActiveSessions(component))
@@ -129,6 +131,7 @@ class StatusTicker(private val ctx: Context) {
     fun stop() {
         running = false
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        HangulNames.removeListener(onHangulName)
         runCatching { sessions.removeOnActiveSessionsChangedListener(sessionsListener) }
         watched.values.forEach { (c, cb) -> runCatching { c.unregisterCallback(cb) } }
         watched.clear()
@@ -188,7 +191,8 @@ class StatusTicker(private val ctx: Context) {
         val title = m.description?.title?.toString() ?: m.getString(MediaMetadata.METADATA_KEY_TITLE)
         if (title.isNullOrBlank()) return null
         val artist = m.description?.subtitle?.toString() ?: m.getString(MediaMetadata.METADATA_KEY_ARTIST)
-        return if (artist.isNullOrBlank()) "♪  $title" else "♪  $title  ·  $artist"
+        val n = HangulNames.of(ctx, c, title, artist.orEmpty()) // 한글 이름 (0.93)
+        return if (n.artist.isBlank()) "♪  ${n.title}" else "♪  ${n.title}  ·  ${n.artist}"
     }
 
     private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()

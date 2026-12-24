@@ -433,6 +433,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.btnStop).setOnClickListener { stop() }
         findViewById<View>(R.id.btnSource).setOnClickListener { showSources() }
         btnShuffle.setOnClickListener { toggleShuffle() }
+        HangulNames.addListener(onHangulName)
         listPane = findViewById(R.id.listPane)
         findViewById<View>(R.id.btnListSearch).setOnClickListener { askYtSearch() }
         playerPane = findViewById(R.id.playerPane)
@@ -1237,6 +1238,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(dcSplitReceiver) }
+        HangulNames.removeListener(onHangulName)
         runCatching { spCtlBrowser?.disconnect() }
         spCtlBrowser = null
         runCatching { btBrowser?.disconnect() }
@@ -3145,6 +3147,8 @@ class MainActivity : Activity() {
 
     // ---- 화면 갱신 ----
 
+    private val onHangulName: () -> Unit = { renderMetadata() }
+
     private fun renderMetadata() {
         val c = controller
         val m = c?.metadata
@@ -3172,16 +3176,19 @@ class MainActivity : Activity() {
             return
         }
         val desc = m.description
-        val newTitle = desc.title ?: m.getString(MediaMetadata.METADATA_KEY_TITLE) ?: getString(R.string.nothing_playing)
-        if (title.text.toString() != newTitle.toString()) {
+        val rawTitle = desc.title ?: m.getString(MediaMetadata.METADATA_KEY_TITLE) ?: getString(R.string.nothing_playing)
+        val rawWho = desc.subtitle?.toString() ?: m.getString(MediaMetadata.METADATA_KEY_ARTIST)
+        val names = HangulNames.of(this, c, rawTitle.toString(), rawWho.orEmpty()) // 한글 이름 (0.93)
+        val newTitle = names.title
+        if (title.text.toString() != newTitle) {
             title.text = newTitle
             title.isSelected = false // 곡이 바뀌면 다시 두 번 흐르게
             title.isSelected = true
         }
-        val who = desc.subtitle?.toString() ?: m.getString(MediaMetadata.METADATA_KEY_ARTIST)
-        artist.text = who.orEmpty()
+        val who = names.artist
+        artist.text = who
         // 라디오: 차가 방송 이름을 주지 않아 저장한 이름 → 수도권 주파수 표의 방송사 · 채널명 (0.74)
-        if (who.isNullOrBlank() && currentPlayer() == MEDIA_PKG) currentRadioStation()?.let { st ->
+        if (who.isBlank() && currentPlayer() == MEDIA_PKG) currentRadioStation()?.let { st ->
             artist.text = RadioPresets.load(this).firstOrNull { it.same(st) }?.name?.takeIf { it.isNotEmpty() }
                 ?: RadioPresets.guessName(st)
         }
