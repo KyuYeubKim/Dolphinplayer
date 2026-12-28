@@ -40,6 +40,20 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
         private val URI: Uri = Uri.parse("content://$AUTHORITY/state")
         private const val PREF = "car_panel"
 
+        /** 좁은 칸에서도 모두 한 줄로 보이게 줄인 이름 (0.94, 사용자가 정함). 없는 기능은 DolphinControl 이름 그대로 */
+        private val SHORT = mapOf(
+            "SEAT_DRIVER" to "운전열선",
+            "SEAT_PASSENGER" to "조수열선",
+            "STEERING" to "핸들열선",
+            "REAR_DEFROST" to "뒷열선",
+            "ALL_UP" to "창문올림",
+            "ALL_DOWN" to "창문내림",
+            "SUNSHADE_OPEN" to "쉐이드열기",
+            "SUNSHADE_CLOSE" to "쉐이드닫기",
+            "BRIGHT_HIGH" to "화면 90%",
+            "BRIGHT_LOW" to "화면 40%",
+        )
+
         fun isEnabled(c: Context) = c.getSharedPreferences("player", Context.MODE_PRIVATE).getBoolean(PREF, false)
         fun setEnabled(c: Context, on: Boolean) =
             c.getSharedPreferences("player", Context.MODE_PRIVATE).edit().putBoolean(PREF, on).apply()
@@ -57,6 +71,7 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
     private val io = Executors.newSingleThreadExecutor()
     private val d = a.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
+    private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, a.resources.displayMetrics).let { Math.round(it) }
 
     private val columnsRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
     val view: ScrollView = SwipeScrollView(a, onSwipe).apply { addView(columnsRow) }
@@ -141,20 +156,22 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
             tiles.clear()
             columnsRow.removeAllViews()
             dcContext = runCatching { a.createPackageContext(DC_PKG, 0) }.getOrNull()
-            columns.forEachIndexed { i, cat ->
-                val inCat = items.filter { it.getString("category") == cat }
-                if (inCat.isEmpty()) return@forEachIndexed
-                val accent = colors?.getOrNull(i) ?: 0xFF6FB2FF.toInt()
+            fun accentOf(cat: String?) = colors?.getOrNull(columns.indexOf(cat)) ?: 0xFF6FB2FF.toInt()
+            fun has(cat: String) = items.any { it.getString("category") == cat }
+            // 창문 · 화면은 한 열로 묶음 (0.94, 사용자 요청). 버튼 색은 각자 색 그대로
+            columns.filter(::has).filterNot { it == "DISPLAY" && has("WINDOW") && "WINDOW" in columns }.forEach { cat ->
+                val cats = if (cat == "WINDOW" && "DISPLAY" in columns && has("DISPLAY")) listOf(cat, "DISPLAY") else listOf(cat)
+                val inCat = cats.flatMap { c -> items.filter { it.getString("category") == c } }
                 val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
                 col.addView(TextView(a).apply {
-                    text = titles?.getOrNull(i) ?: cat
-                    setTextColor(accent)
+                    text = cats.joinToString("-") { titles?.getOrNull(columns.indexOf(it)) ?: it }
+                    setTextColor(accentOf(cat))
                     textSize = 13f
                     typeface = Typeface.DEFAULT_BOLD
                     setPadding(dp(4), 0, 0, dp(6))
                 })
                 inCat.forEach { item ->
-                    val t = Tile(item.getString("key").orEmpty(), accent)
+                    val t = Tile(item.getString("key").orEmpty(), accentOf(item.getString("category")))
                     tiles[t.key] = t
                     col.addView(t.view, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                 }
@@ -170,13 +187,13 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
     private inner class Tile(val key: String, private val columnColor: Int) {
         private val iconBox = FrameLayout(a)
         private val icon = ImageView(a)
-        // 이름이 길면 두 줄 (0.64) — 띄어쓰기에서만 줄을 바꿔 '운전석 열/선' 처럼 낱말 가운데서 끊기지 않게
+        // 항상 한 줄 (0.94) — 칸 높이가 모두 같게. 그래도 넘치면 글자를 조금 줄임
         private val label = TextView(a).apply {
             setTextColor(0xFFDCE4EE.toInt())
-            textSize = 11.5f
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setLineSpacing(0f, 0.95f)
+            maxLines = 1
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = false
+            setAutoSizeTextTypeUniformWithConfiguration(sp(8f), sp(11.5f), 1, TypedValue.COMPLEX_UNIT_PX)
         }
         private val state = TextView(a).apply {
             typeface = Typeface.DEFAULT_BOLD
@@ -196,7 +213,7 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
             addView(iconBox, LinearLayout.LayoutParams(dp(32), dp(32)))
             addView(LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(label, LinearLayout.LayoutParams(-1, -2))
+                addView(label, LinearLayout.LayoutParams(-1, sp(19f)))
                 addView(state, LinearLayout.LayoutParams(-1, dp(23)))
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
             foreground = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null,
@@ -224,8 +241,7 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
             val on = b.getBoolean("on")
             val momentary = b.getBoolean("momentary")
             val accent = if (on) b.getInt("color", columnColor) else columnColor
-            // 글자 사이에 줄바꿈 금지 문자(U+2060)를 넣어 띄어쓰기에서만 줄이 바뀌게
-            label.text = name.split(' ').joinToString(" ") { w -> w.toList().joinToString("\u2060") }
+            label.text = SHORT[key] ?: name
             state.text = b.getString("state").orEmpty()
             view.contentDescription = name + " " + state.text
             view.background = GradientDrawable().apply {
