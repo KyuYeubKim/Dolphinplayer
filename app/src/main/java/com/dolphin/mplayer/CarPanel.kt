@@ -74,7 +74,10 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
     private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, a.resources.displayMetrics).let { Math.round(it) }
 
     private val columnsRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-    val view: ScrollView = SwipeScrollView(a, onSwipe).apply { addView(columnsRow) }
+    val view: ScrollView = SwipeScrollView(a, onSwipe).apply {
+        addView(columnsRow)
+        addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) post { fitRows() } }
+    }
 
     private var shown = false
     private var structure = ""
@@ -162,25 +165,60 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
             columns.filter(::has).filterNot { it == "DISPLAY" && has("WINDOW") && "WINDOW" in columns }.forEach { cat ->
                 val cats = if (cat == "WINDOW" && "DISPLAY" in columns && has("DISPLAY")) listOf(cat, "DISPLAY") else listOf(cat)
                 val inCat = cats.flatMap { c -> items.filter { it.getString("category") == c } }
-                val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-                col.addView(TextView(a).apply {
-                    text = cats.joinToString("-") { titles?.getOrNull(columns.indexOf(it)) ?: it }
-                    setTextColor(accentOf(cat))
-                    textSize = 13f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setPadding(dp(4), 0, 0, dp(6))
-                })
-                inCat.forEach { item ->
-                    val t = Tile(item.getString("key").orEmpty(), accentOf(item.getString("category")))
-                    tiles[t.key] = t
-                    col.addView(t.view, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                // 에어컨은 4개가 넘으면 두 열로 (0.95, 사용자 요청) — 제목은 첫 열에만
+                val parts = if (cat == "AIR") inCat.chunked(4) else listOf(inCat)
+                parts.forEachIndexed { n, part ->
+                    val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+                    col.addView(TextView(a).apply {
+                        text = if (n > 0) "" else cats.joinToString("-") { titles?.getOrNull(columns.indexOf(it)) ?: it }
+                        setTextColor(accentOf(cat))
+                        textSize = 13f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dp(4), 0, 0, dp(6))
+                    })
+                    part.forEach { item ->
+                        val t = Tile(item.getString("key").orEmpty(), accentOf(item.getString("category")))
+                        tiles[t.key] = t
+                        col.addView(t.view, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                    }
+                    columnsRow.addView(col, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        marginStart = if (columnsRow.childCount == 0) 0 else dp(8)
+                    })
                 }
-                columnsRow.addView(col, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    marginStart = if (columnsRow.childCount == 0) 0 else dp(8)
-                })
             }
         }
         items.forEach { tiles[it.getString("key")]?.update(it) }
+        view.post { fitRows() }
+    }
+
+    /** 가장 긴 열이 스크롤 없이 다 보이게 간격(8→4dp), 그래도 안 되면 버튼 높이(56→48dp)를 줄인다 (0.95). 모든 열이 같은 값이라 줄이 맞는다 */
+    private fun fitRows() {
+        val cols = (0 until columnsRow.childCount).map { columnsRow.getChildAt(it) as LinearLayout }
+        val rows = cols.maxOfOrNull { it.childCount - 1 } ?: return
+        if (rows < 1 || view.height == 0) return
+        val avail = view.height - cols.maxOf { it.getChildAt(0).height }
+        var gap = dp(8)
+        var h = dp(56)
+        if (rows > 1 && rows * h + (rows - 1) * gap > avail) {
+            gap = ((avail - rows * h) / (rows - 1)).coerceIn(dp(4), dp(8))
+            h = ((avail - (rows - 1) * gap) / rows).coerceIn(dp(48), dp(56))
+        }
+        val padV = ((h - sp(19f) - dp(23)) / 2).coerceIn(0, dp(7))
+        cols.forEach { col ->
+            for (i in 1 until col.childCount) {
+                val v = col.getChildAt(i)
+                val m = if (i == col.childCount - 1) 0 else gap
+                val lp = v.layoutParams as LinearLayout.LayoutParams
+                if (v.minimumHeight != h || v.paddingTop != padV) {
+                    v.minimumHeight = h
+                    v.setPadding(dp(7), padV, dp(7), padV)
+                }
+                if (lp.bottomMargin != m) {
+                    lp.bottomMargin = m
+                    v.layoutParams = lp
+                }
+            }
+        }
     }
 
     /** 아이콘 상자 + 이름 + 상태 (DolphinControl 펼친 하단바 타일과 같은 모양) */
