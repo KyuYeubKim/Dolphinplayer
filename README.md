@@ -25,7 +25,7 @@ CPU(ABI)별 이름으로 APK 를 만든다 (각 약 5MB — 0.65 까지는 Gecko
 | arm | `.../arm/release/app-arm-release.apk` → `D-Player-<버전>-armv7.apk` | 32비트 차량 |
 | x64 | `.../x64/release/app-x64-release.apk` → `D-Player-<버전>-x64.apk` | 에뮬레이터 시험용 (배포 안 함) |
 
-차량에는 `dist/D-Player-0.97-arm64.apk` 를 사이드로드. 이후에는 앱이 자동 업데이트한다.
+차량에는 `dist/D-Player-0.98-arm64.apk` 를 사이드로드. 이후에는 앱이 자동 업데이트한다.
 
 ## 권한: 알림 접근 (자동)
 
@@ -94,6 +94,7 @@ adb shell cmd notification allow_listener com.dolphin.mplayer/.MediaListenerServ
 - **지금 시각 (0.90)**: 플레이 화면의 재생 앱 줄(`sourceRow`, FrameLayout)에서 재생 앱 버튼은 가운데, 오른쪽 빈자리에 `TextClock`(28sp, 시스템 12/24시간 설정을 따름 h:mm / H:mm). 즐겨찾기 줄은 sourceRow 바로 아래에 끼움.
 - **음량 맞추기 (0.83)**: `Loudness.kt` 의 ExoPlayer 오디오 처리기(`DefaultRenderersFactory.buildAudioSink` 에 끼움)가 재생 직전 소리를 BS.1770 K 가중으로 재서 Spotify 음량 평준화 '보통'(-14 LUFS)에 맞춤. YouTube 원곡은 -5~-9 LUFS 라 5~9dB 줄어듦. 긴 평균 약 10초(조용한 곳 제외), 줄일 땐 빠르게 · 올릴 땐 천천히(최대 +6dB), 엔진별(yt · ytvideo · radio · usb) 이득을 기억해 다음 시동 첫 곡부터. 설정 → 재생 '음량 맞추기'(기본 켬).
 - **재생 정보 띠 (0.80)**: 띠는 앱에 하나(`StatusTicker.startShared`). 알림 접근 서비스가 연결되면 거기서, 시동 뒤 서비스가 안 붙으면(차에서 다시 연결 요청이 안 먹힐 때가 있음) D-Player 화면이 열릴 때 앱에서 시작 — 세션 읽기는 권한만 있으면 됨. 서비스 연결이 끊겨도 권한이 남아 있으면 띠는 그대로.
+- **돌핀 아이콘 자리 (0.98)**: D-Player 가 보이는 동안 DolphinControl(1.156~)의 떠 있는 아이콘을 맨 윗줄 왼쪽 빈자리에 넣어 버튼을 가리지 않게 함. 가려지면 끌어 둔 자리로.
 - **첫 화면 차량 버튼 (0.61~, 0.97 부터 모두 첫 화면에)**(설정 → 재생): DolphinControl 하단바에서 고른 기능을 열선 · 에어컨 · 창문-화면 묶음으로 모두 표시. 그 아래 한 줄에 앨범 이미지 · 곡 정보 · 이전/재생/다음. 앨범 이미지를 누르거나 버튼 칸을 좌우로 밀면 큰 앨범 화면(셔플 · 정지, 라디오는 채널 목록) ↔ 차량 버튼. 창문은 한 번 누름, 썬쉐이드는 길게 누름.
 - 왼쪽 위 **설정**(톱니바퀴): 전체 화면 설정 — 재생(라이브러리 자동 닫기) · 계정(YouTube) · 권한 · 업데이트 · 정보.
 

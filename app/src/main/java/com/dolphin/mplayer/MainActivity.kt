@@ -164,6 +164,7 @@ class MainActivity : Activity() {
     private lateinit var btnQueue: View
     private var ytQueueList = "" // YouTube Music 재생 목록이 속한 재생목록 id
     private lateinit var settingsPanel: SettingsPanel
+    private lateinit var iconDock: IconDock
     /** YouTube 로그인 창 (TV 방식 코드, 0.66) */
     private var loginDialog: AlertDialog? = null
     private var loginCancel: (() -> Unit)? = null
@@ -489,6 +490,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.btnListClose).setOnClickListener { upOrCloseList() }
         findViewById<View>(R.id.btnSettings).setOnClickListener { showSettings() }
         settingsPanel = SettingsPanel(this, settingsActions)
+        iconDock = IconDock(this, findViewById(R.id.dockSlot), canShow = { !settingsPanel.isShowing }, onSlotChanged = { applyLayout() })
         emptyText.setOnClickListener { onEmptyClick() }
         YtEngine.listener = { onYtMessage(it) }
         // 이용 안내에 동의한 뒤에만 재생 엔진 · 이어 듣기를 시작 (설치 · 업데이트 뒤 처음이면 동의 창에서 [동의하고 시작] 때) — 0.58
@@ -708,8 +710,10 @@ class MainActivity : Activity() {
         }
         // 맨 윗줄: 좁으면 시각을 빼고 앱 이름 자리를 확보
         val clock = findViewById<View>(R.id.clock)
-        clock.visibility = if (rowDp < 300) View.GONE else View.VISIBLE
-        sourceLabel.maxWidth = dp((rowDp - 48 - 85 - (if (clock.visibility == View.VISIBLE) 100 else 8)).coerceAtLeast(40))
+        val dockSlot = findViewById<View>(R.id.dockSlot)
+        val headDp = rowDp - if (dockSlot.visibility == View.VISIBLE) (dockSlot.layoutParams.width / resources.displayMetrics.density).toInt() + 8 else 0
+        clock.visibility = if (headDp < 300) View.INVISIBLE else View.VISIBLE // 자리는 남겨 설정 버튼이 오른쪽 끝에
+        sourceLabel.maxWidth = dp((headDp - 48 - 85 - (if (clock.visibility == View.VISIBLE) 100 else 8)).coerceAtLeast(40))
 
         // 재생 목록 / 라이브러리 / 차량: 좁으면 아이콘을 글자 위로 (글자가 잘리지 않게)
         btnCarAll.visibility = if (car && !carShown) View.VISIBLE else View.GONE
@@ -2562,6 +2566,17 @@ class MainActivity : Activity() {
     private fun isListVisible() = listOpen
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    // 돌핀 아이콘 자리 (0.98): 분할에서 내비를 만져도(onPause) 화면은 보이므로 onStart ~ onStop 으로
+    override fun onStart() {
+        super.onStart()
+        iconDock.start()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        iconDock.stop()
+    }
 
     override fun onResume() {
         super.onResume()
