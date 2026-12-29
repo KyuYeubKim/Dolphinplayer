@@ -12,12 +12,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * 첫 화면 위에 덮어 여는 두 화면 (0.96): 앱 고르기 · 차량 전체. 맨 윗줄(재생 앱 · 시각 · 설정)은 그대로 보이고,
+ * 첫 화면 위에 덮어 여는 앱 고르기 화면 (0.96). 맨 윗줄(재생 앱 · 시각 · 설정)은 그대로 보이고,
  * 아래에는 늘 작은 플레이어(곡 이름 · 재생 · 다음)가 있어 닫지 않고도 음악을 멈추거나 넘길 수 있다.
  */
 class OverlayPage(private val a: Activity, private val onPlay: () -> Unit, private val onNext: () -> Unit) {
 
-    enum class Page { NONE, SOURCES, CAR }
+    enum class Page { NONE, SOURCES }
 
     /** 앱 고르기의 버튼 하나 */
     class Entry(val label: String, val icon: Drawable?, val active: Boolean, val click: () -> Unit, val hold: () -> Unit)
@@ -70,17 +70,6 @@ class OverlayPage(private val a: Activity, private val onPlay: () -> Unit, priva
         pane.removeAllViews()
         page = p
         pane.visibility = View.VISIBLE
-    }
-
-    fun showCar(full: View, onEdit: () -> Unit, onClose: () -> Unit) {
-        open(Page.CAR)
-        (full.parent as? LinearLayout)?.removeView(full)
-        pane.addView(full, LinearLayout.LayoutParams(-1, 0, 1f))
-        addMini()
-        pane.addView(LinearLayout(a).apply {
-            addView(wide(a.getString(R.string.car_home_edit)) { onEdit() }, LinearLayout.LayoutParams(0, -1, 1f))
-            addView(wide(a.getString(R.string.close)) { onClose() }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(8) })
-        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
     }
 
     fun showSources(sources: List<Entry>, shortcuts: List<Entry>, onOther: () -> Unit, onClose: () -> Unit) {

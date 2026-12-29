@@ -152,6 +152,8 @@ class MainActivity : Activity() {
     private lateinit var coverSpaceTop: View
     private lateinit var coverSpaceBottom: View
     private var carShown = false
+    /** 첫 화면에서 재생 버튼을 곡 정보와 한 줄에 둘 만큼 넓은지 (0.97) */
+    private var homeWide = true
     /** 차량 버튼 대신 큰 앨범 이미지(라디오면 채널 목록)를 보는 중 — 앨범을 누르거나 옆으로 밀어 바꿈 (0.96 부터 멈춰 있어도 그대로) */
     private var carUserCover = false
     private var carRetryAt = 0L
@@ -195,7 +197,7 @@ class MainActivity : Activity() {
     /** 지금 보는 앨범·재생목록 화면의 재생목록 id (곡을 누르면 그 목록을 이어서 재생) */
     private var ytPageList: String? = null
     private var searchDialogOpen = false
-    /** 앱 고르기 · 차량 전체 화면 (0.96) */
+    /** 앱 고르기 화면 (0.96) */
     private lateinit var overlayPage: OverlayPage
     private lateinit var headRow: LinearLayout
     private lateinit var btnCarAll: View
@@ -432,10 +434,6 @@ class MainActivity : Activity() {
             // DolphinControl 이 없거나 예전 버전 · 고른 기능 없음 → 앨범 이미지로 (30초 뒤 다시 시도)
             carRetryAt = SystemClock.elapsedRealtime() + 30_000
             setCarShown(false)
-            if (overlayPage.page == OverlayPage.Page.CAR) {
-                closePage()
-                toast(getString(R.string.car_no_dc))
-            }
         }, onSwipe = {
             carUserCover = true
             updateCarPanel()
@@ -444,10 +442,10 @@ class MainActivity : Activity() {
         headRow = findViewById(R.id.headRow)
         cover.clipToOutline = true // XML 속성은 Android 12 부터라 차에선 안 먹음
         cover.setOnClickListener { toggleCover() }
-        (playerContent as LinearLayout).addView(carPanel.home,
+        (playerContent as LinearLayout).addView(carPanel.view,
             (playerContent as LinearLayout).indexOfChild(cover) + 1,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(10) })
-        carPanel.home.visibility = View.GONE
+        carPanel.view.visibility = View.GONE
         radioPresets = RadioPresets(this, images, onTune = { tuneRadio(it) }, onSwipe = {
             // 차량 제어 패널을 밀어 채널 목록을 보는 중이면 다시 패널로
             if (carUserCover) {
@@ -487,7 +485,7 @@ class MainActivity : Activity() {
         btnQueue = findViewById(R.id.btnQueue)
         btnQueue.setOnClickListener { toggleList(library = false) }
         btnCarAll = findViewById(R.id.btnCarAll)
-        btnCarAll.setOnClickListener { if (carShown) openCarPage() else toggleCover() }
+        btnCarAll.setOnClickListener { toggleCover() }
         findViewById<View>(R.id.btnListClose).setOnClickListener { upOrCloseList() }
         findViewById<View>(R.id.btnSettings).setOnClickListener { showSettings() }
         settingsPanel = SettingsPanel(this, settingsActions)
@@ -687,11 +685,16 @@ class MainActivity : Activity() {
         // 차량 버튼을 켜 두었는지 (0.96): 첫 화면이면 이전 · 재생 · 다음만, 큰 앨범 화면이면 셔플 · 정지까지
         val car = CarPanel.isEnabled(this)
         val rowDp = minOf(560, paneDp - 24) - 32
+        val inline = carShown && rowDp >= 380
+        if (homeWide != (rowDp >= 380)) {
+            homeWide = rowDp >= 380
+            setHead()
+        }
         // 앨범 이미지 화면에서는 빈칸이 위아래로 남는 높이를 나눠 가져 재생 버튼 줄이 늘 맨 아래 (0.77)
         val spacer = if (!carShown && !radioShown) View.VISIBLE else View.GONE
         coverSpaceTop.visibility = spacer
         coverSpaceBottom.visibility = spacer
-        val pad = dp(if (rowDp < 300) 10 else 14)
+        val pad = dp(if (inline || rowDp < 300) 10 else 14)
         val ctrl = listOf(R.id.btnShuffle, R.id.btnPrev, R.id.btnPlay, R.id.btnNext, R.id.btnStop).map { findViewById<View>(it) }
         ctrl.first().visibility = if (carShown) View.GONE else View.VISIBLE
         ctrl.last().visibility = ctrl.first().visibility
@@ -699,8 +702,8 @@ class MainActivity : Activity() {
         ctrl.forEach { b ->
             b.setPadding(pad, pad, pad, pad)
             b.layoutParams = (b.layoutParams as LinearLayout.LayoutParams).apply {
-                height = dp(64)
-                marginStart = if (b === firstCtrl) 0 else dp(8)
+                height = dp(if (inline) 60 else 64)
+                marginStart = if (b === firstCtrl) 0 else dp(if (inline) 6 else 8)
             }
         }
         // 맨 윗줄: 좁으면 시각을 빼고 앱 이름 자리를 확보
@@ -709,9 +712,8 @@ class MainActivity : Activity() {
         sourceLabel.maxWidth = dp((rowDp - 48 - 85 - (if (clock.visibility == View.VISIBLE) 100 else 8)).coerceAtLeast(40))
 
         // 재생 목록 / 라이브러리 / 차량: 좁으면 아이콘을 글자 위로 (글자가 잘리지 않게)
-        btnCarAll.visibility = if (car) View.VISIBLE else View.GONE
-        findViewById<TextView>(R.id.carAllLabel).setText(if (carShown) R.string.car_all else R.string.car_buttons)
-        val stacked = rowDp < (if (car) 400 else 300)
+        btnCarAll.visibility = if (car && !carShown) View.VISIBLE else View.GONE
+        val stacked = rowDp < (if (car && !carShown) 400 else 300)
         listOf(btnQueue, btnLibrary, btnCarAll).forEach { b ->
             (b as LinearLayout).orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             b.layoutParams = b.layoutParams.apply { height = dp(if (stacked) 64 else 56) }
@@ -722,7 +724,10 @@ class MainActivity : Activity() {
                 topMargin = if (stacked) dp(2) else 0
             }
         }
-        (findViewById<View>(R.id.ctrlRow).layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (carShown) 10 else 12)
+        (findViewById<View>(R.id.ctrlRow).layoutParams as LinearLayout.LayoutParams).apply {
+            topMargin = if (inline) 0 else dp(if (carShown) 8 else 12)
+            marginStart = if (inline) dp(8) else 0
+        }
         (findViewById<View>(R.id.listRow).layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
         updateCarPanel()
         sendVideoHint()
@@ -874,7 +879,8 @@ class MainActivity : Activity() {
     // ---- 재생 중 차량 제어 패널 (0.61) ----
 
     /**
-     * 곡 정보 줄 (0.96). 첫 화면(차량 버튼): 왼쪽에 작은 앨범 이미지, 오른쪽에 제목 · 가수 · 진행바.
+     * 곡 정보 줄 (0.96). 첫 화면(0.97): 차량 버튼 아래 한 줄에 작은 앨범 이미지 · 제목 · 가수 · 가는 진행바 · 이전/재생/다음.
+     * 칸이 좁으면 재생 버튼은 그 아래 따로 한 줄.
      * 라디오 채널 목록: 제목(왼쪽)과 짧은 진행바(오른쪽) 한 줄. 큰 앨범 화면: 가운데 정렬로 위아래.
      */
     private fun setHead() {
@@ -887,15 +893,19 @@ class MainActivity : Activity() {
             (cover.parent as ViewGroup).removeView(cover)
             if (home) headRow.addView(cover, 0) else content.addView(cover, content.indexOfChild(coverSpaceTop) + 1)
         }
-        // 첫 화면: 곡 정보 → 재생 버튼 → 차량 버튼 칸 → 아랫줄 순서. 그 밖에는 앨범/채널 → 곡 정보 → 재생 버튼
+        // 재생 버튼 줄: 첫 화면이면 곡 정보 오른쪽에, 그 밖에는 곡 정보 아래 한 줄
         val ctrlRow = findViewById<View>(R.id.ctrlRow)
-        val list = findViewById<View>(R.id.listRow)
-        listOf(carPanel.home).forEach { v ->
-            content.removeView(v)
-            content.addView(v, content.indexOfChild(if (home) list else ctrlRow))
+        val inline = home && homeWide
+        val ctrlParent = if (inline) headRow else content
+        if (ctrlRow.parent !== ctrlParent) {
+            (ctrlRow.parent as ViewGroup).removeView(ctrlRow)
+            if (inline) headRow.addView(ctrlRow, LinearLayout.LayoutParams(dp(190), LinearLayout.LayoutParams.WRAP_CONTENT))
+            else content.addView(ctrlRow, content.indexOfChild(headRow) + 1,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
+        findViewById<View>(R.id.timeRow).visibility = if (home) View.GONE else View.VISIBLE
         (headRow.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (home || oneLine) 10 else 16)
-        (row.layoutParams as LinearLayout.LayoutParams).marginStart = if (home) dp(12) else 0
+        (row.layoutParams as LinearLayout.LayoutParams).marginStart = if (home) dp(10) else 0
         row.orientation = if (oneLine) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         val match = LinearLayout.LayoutParams.MATCH_PARENT
         val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
@@ -903,13 +913,13 @@ class MainActivity : Activity() {
             if (oneLine) LinearLayout.LayoutParams(0, wrap, 0.4f) else LinearLayout.LayoutParams(match, wrap)
         findViewById<View>(R.id.progressBox).layoutParams =
             if (oneLine) LinearLayout.LayoutParams(0, wrap, 0.6f).apply { marginStart = dp(12); gravity = android.view.Gravity.BOTTOM }
-            else LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(if (home) 12 else 14) }
+            else LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(if (home) 5 else 14) }
         val g = if (home || oneLine) android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL else android.view.Gravity.CENTER
         title.gravity = g
         artist.gravity = g
-        title.textSize = if (oneLine) 18f else 25f
-        artist.textSize = if (oneLine) 13f else 16.5f
-        (artist.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (oneLine) 1 else 3)
+        title.textSize = if (home) 19f else if (oneLine) 18f else 25f
+        artist.textSize = if (home) 14f else if (oneLine) 13f else 16.5f
+        (artist.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (home) 0 else if (oneLine) 1 else 3)
         content.requestLayout()
     }
 
@@ -921,16 +931,11 @@ class MainActivity : Activity() {
         updateCarPanel()
     }
 
-    // ---- 앱 고르기 · 차량 전체 (0.96) ----
+    // ---- 앱 고르기 (0.96) ----
 
     private fun closePage() {
         if (!::overlayPage.isInitialized || overlayPage.page == OverlayPage.Page.NONE) return
         overlayPage.close()
-        updateCarPanel()
-    }
-
-    private fun openCarPage() {
-        overlayPage.showCar(carPanel.full, onEdit = { carPanel.editHome() }, onClose = { closePage() })
         updateCarPanel()
     }
 
@@ -970,15 +975,14 @@ class MainActivity : Activity() {
     private fun updateCarPanel() {
         if (!::carPanel.isInitialized || !::btnCarAll.isInitialized) return
         setCarShown(carAllowed() && !carUserCover)
-        val carPage = overlayPage.page == OverlayPage.Page.CAR
-        val visible = carPage || (carShown && overlayPage.page == OverlayPage.Page.NONE)
+        val visible = carShown && overlayPage.page == OverlayPage.Page.NONE
         if (resumed && visible && playerPane.visibility == View.VISIBLE) carPanel.show() else carPanel.hide()
     }
 
     private fun setCarShown(on: Boolean) {
         if (on == carShown) return
         carShown = on
-        carPanel.home.visibility = if (on) View.VISIBLE else View.GONE
+        carPanel.view.visibility = if (on) View.VISIBLE else View.GONE
         updateRadioPresets(layout = false)
         setHead()
         applyLayout() // 버튼 크기 · 앨범 이미지 크기 다시 (안에서 부르는 updateCarPanel 은 상태가 같아 그대로)
@@ -991,7 +995,7 @@ class MainActivity : Activity() {
     private fun fitPlayerHeight(maxCoverDp: Int) {
         if (carShown) {
             // 첫 화면: 곡 정보 왼쪽의 작은 앨범 이미지
-            val size = dp(if (playerContent.width < dp(360)) 84 else 112)
+            val size = dp(60)
             cover.layoutParams = cover.layoutParams.apply { width = size; height = size }
             (cover.layoutParams as LinearLayout.LayoutParams).topMargin = 0
             cover.visibility = View.VISIBLE
@@ -2830,7 +2834,6 @@ class MainActivity : Activity() {
             updateCarPanel()
             applyLayout()
         }
-        override fun editCarHome() = carPanel.editHome()
         override fun checkUpdate() = AppUpdater.checkManual(this@MainActivity)
         override fun regrant() {
             setupPanel.visibility = View.VISIBLE

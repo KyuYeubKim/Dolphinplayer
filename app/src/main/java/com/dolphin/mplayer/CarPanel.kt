@@ -1,7 +1,6 @@
 package com.dolphin.mplayer
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.database.ContentObserver
@@ -26,9 +25,8 @@ import android.widget.Toast
 import java.util.concurrent.Executors
 
 /**
- * 첫 화면의 차량 버튼 (0.61, 0.96 에서 새 디자인) — DolphinControl 하단바에서 고른 기능을 두 가지로 보여 준다.
- *  · [home] 첫 화면: 사용자가 고른 큰 버튼 [HOME_MAX]개 (설정 → 첫 화면 차량 버튼)
- *  · [full] 차량 전체: 모든 기능을 열선 · 에어컨 · 창문-화면 묶음으로
+ * 첫 화면의 차량 버튼 (0.61, 0.96 새 디자인, 0.97 부터 모든 기능을 바로) — DolphinControl 하단바에서 고른 기능을
+ * 열선 · 에어컨 · 창문-화면 묶음으로 모두 보여 준다. 묶음마다 한 줄에 4개.
  * 차량 제어·상태 읽기는 전부 DolphinControl 이 한다 (content://com.dolphin.control.car, 같은 서명 키 앱만 부를 수 있음).
  * D-Player 는 화면만 그리고, 누르면 DolphinControl 에 실행을 부탁한다. 썬쉐이드는 하단바처럼 길게 눌러야 실행
  * (창문은 0.71 부터 한 번 누르면 실행 — 사용자 요청). 첫 화면 버튼 칸을 좌우로 밀면 큰 앨범 이미지로 (onSwipe).
@@ -41,21 +39,6 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
         private const val AUTHORITY = "com.dolphin.control.car"
         private val URI: Uri by lazy { Uri.parse("content://$AUTHORITY/state") }
         private const val PREF = "car_panel"
-        private const val PREF_HOME = "car_home"
-        /** 첫 화면에 두는 버튼 수 (3칸 × 2줄) */
-        const val HOME_MAX = 6
-        private val HOME_DEFAULT = listOf("BREEZE", "SEAT_DRIVER", "STEERING", "VENT", "GENTLE_DEFROST", "BRIGHT_LOW")
-
-        /** 첫 화면 버튼: 고른 것 → 모자라면 하단바 순서대로 채움 (고른 적이 있으면 고른 만큼만) */
-        fun homeKeys(saved: List<String>?, available: List<String>): List<String> {
-            val picked = (saved ?: HOME_DEFAULT).filter { it in available }.distinct().take(HOME_MAX)
-            if (saved != null && picked.isNotEmpty()) return picked
-            return (picked + available.filter { it !in picked && !it.startsWith("SUNSHADE") }).take(HOME_MAX)
-        }
-
-        private fun savedHome(c: Context): List<String>? =
-            c.getSharedPreferences("player", Context.MODE_PRIVATE).getString(PREF_HOME, null)?.split(',')?.filter { it.isNotBlank() }
-
         /** 좁은 칸에서도 모두 한 줄로 보이게 줄인 이름 (0.94, 사용자가 정함). 없는 기능은 DolphinControl 이름 그대로 */
         private val SHORT = mapOf(
             "SEAT_DRIVER" to "운전열선",
@@ -89,21 +72,12 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
     private fun dp(v: Int) = (v * d).toInt()
     private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, a.resources.displayMetrics).let { Math.round(it) }
 
-    private val homeGrid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val fullList = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-    /** 첫 화면의 큰 버튼 칸 (남는 높이를 채우고, 모자라면 세로로 넘김) */
-    val home: ScrollView = SwipeScrollView(a, onSwipe).apply { isFillViewport = true; addView(homeGrid) }
-    /** 차량 전체 화면 */
-    val full: ScrollView = ScrollView(a).apply {
-        isFillViewport = true
-        isVerticalScrollBarEnabled = false
-        overScrollMode = View.OVER_SCROLL_NEVER
-        addView(fullList)
-    }
+    /** 차량 버튼 칸 (남는 높이를 채우고, 모자라면 세로로 넘김) */
+    val view: ScrollView = SwipeScrollView(a, onSwipe).apply { isFillViewport = true; addView(fullList) }
 
     private var shown = false
     private var structure = ""
-    private var items: List<Bundle> = emptyList()
     private val tiles = ArrayList<Tile>()
     private var dcContext: Context? = null
 
@@ -172,20 +146,16 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
     // ---- 화면 ----
 
     private fun render(b: Bundle, list: List<Bundle>) {
-        items = list
         val columns = b.getStringArray("columns") ?: arrayOf("HEAT", "WINDOW", "AIR")
         val titles = b.getStringArray("columnTitles")
         val colors = b.getIntArray("columnColors")
         val keys = list.map { it.getString("key").orEmpty() }
-        val homeKeys = homeKeys(savedHome(a), keys)
-        val sig = columns.joinToString(",") + "|" + keys.joinToString(",") + "|" + homeKeys.joinToString(",")
+        val sig = columns.joinToString(",") + "|" + keys.joinToString(",")
         if (sig != structure) {
             // 고른 기능이 바뀌었을 때만 새로 짓는다 (상태만 바뀌면 그 자리에서 고쳐 길게 누르는 중에도 끊기지 않게)
             structure = sig
             tiles.clear()
             dcContext = runCatching { a.createPackageContext(DC_PKG, 0) }.getOrNull()
-            homeGrid.removeAllViews()
-            rows(homeGrid, homeKeys.mapNotNull { k -> list.firstOrNull { it.getString("key") == k } }, 3, big = true)
             fullList.removeAllViews()
             // 열선 → 에어컨 → 창문-화면 (창문 · 화면은 한 묶음, 0.94 사용자 요청). 모르는 분류는 뒤에
             fun of(cat: String) = list.filter { it.getString("category") == cat }
@@ -202,7 +172,7 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
                     gravity = Gravity.CENTER // 왼쪽 위에 떠 있는 돌핀 아이콘에 가리지 않게
                     setPadding(dp(2), dp(if (fullList.childCount == 0) 0 else 10), 0, dp(6))
                 })
-                rows(fullList, cats.flatMap { of(it) }, 4, big = false)
+                rows(fullList, cats.flatMap { of(it) }, 4)
             }
         }
         val byKey = list.associateBy { it.getString("key") }
@@ -210,53 +180,19 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
     }
 
     /** 한 줄에 n 개씩. 줄 높이는 남는 자리를 똑같이 나눠 가짐 */
-    private fun rows(parent: LinearLayout, list: List<Bundle>, n: Int, big: Boolean) {
+    private fun rows(parent: LinearLayout, list: List<Bundle>, n: Int) {
         list.chunked(n).forEachIndexed { r, part ->
             val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
             for (i in 0 until n) {
                 val v = part.getOrNull(i)?.let { item ->
-                    Tile(item.getString("key").orEmpty(), item.getString("category").orEmpty(), big).also { tiles.add(it) }.view
+                    Tile(item.getString("key").orEmpty(), item.getString("category").orEmpty()).also { tiles.add(it) }.view
                 } ?: View(a)
                 row.addView(v, LinearLayout.LayoutParams(0, if (part.size > i) -1 else 0, 1f).apply { marginStart = if (i == 0) 0 else dp(8) }) // 빈칸은 높이 0 (줄을 늘리지 않게)
             }
-            row.minimumHeight = dp(if (big) 76 else 60)
+            row.minimumHeight = dp(58)
             parent.addView(row, LinearLayout.LayoutParams(-1, -2, 1f).apply {
                 topMargin = if (r > 0) dp(8) else 0
             })
-        }
-    }
-
-    /** 설정: 첫 화면에 둘 버튼 고르기 (고른 순서대로, 최대 [HOME_MAX]개). 기능 목록은 DolphinControl 하단바에서 고른 것 */
-    fun editHome() {
-        io.execute {
-            val list = runCatching { call("list", null, null)?.getParcelableArrayList<Bundle>("items") }.getOrNull()
-            main.post {
-                if (a.isFinishing) return@post
-                if (list.isNullOrEmpty()) return@post toast(a.getString(R.string.car_no_dc))
-                val keys = list.map { it.getString("key").orEmpty() }
-                val names = list.map { SHORT[it.getString("key")] ?: it.getString("label").orEmpty() }
-                val chosen = ArrayList(homeKeys(savedHome(a), keys))
-                val checked = BooleanArray(keys.size) { keys[it] in chosen }
-                lateinit var dlg: AlertDialog
-                dlg = AlertDialog.Builder(a)
-                    .setTitle(a.getString(R.string.car_home_title, HOME_MAX))
-                    .setMultiChoiceItems(names.toTypedArray(), checked) { _, which, on ->
-                        if (on && chosen.size >= HOME_MAX) {
-                            checked[which] = false
-                            dlg.listView.setItemChecked(which, false)
-                            toast(a.getString(R.string.car_home_max, HOME_MAX))
-                        } else if (on) chosen.add(keys[which]) else chosen.remove(keys[which])
-                    }
-                    .setPositiveButton(android.R.string.ok) { _, _ ->
-                        a.getSharedPreferences("player", Context.MODE_PRIVATE).edit().apply {
-                            if (chosen.isEmpty()) remove(PREF_HOME) else putString(PREF_HOME, chosen.joinToString(","))
-                        }.apply()
-                        if (shown) load()
-                    }
-                    .setNegativeButton(R.string.close, null)
-                    .create()
-                dlg.show()
-            }
         }
     }
 
@@ -270,7 +206,7 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
     }
 
     /** 아이콘 위 · 이름 아래. 켜지면 버튼 전체를 색으로 칠함 (0.96) */
-    private inner class Tile(val key: String, private val category: String, big: Boolean) {
+    private inner class Tile(val key: String, private val category: String) {
         private val icon = ImageView(a)
         // 항상 한 줄 (0.94) — 넘치면 글자를 조금 줄임
         private val label = TextView(a).apply {
@@ -278,7 +214,7 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
             gravity = Gravity.CENTER
             includeFontPadding = false
             typeface = Typeface.DEFAULT_BOLD
-            setAutoSizeTextTypeUniformWithConfiguration(sp(9f), sp(if (big) 18f else 15.5f), 1, TypedValue.COMPLEX_UNIT_PX)
+            setAutoSizeTextTypeUniformWithConfiguration(sp(9f), sp(15.5f), 1, TypedValue.COMPLEX_UNIT_PX)
         }
         private var iconRes = 0
         private var name = ""
@@ -288,9 +224,9 @@ class CarPanel(private val a: Activity, private val onUnavailable: () -> Unit, p
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(5), dp(5), dp(5), dp(5))
-            val s = dp(if (big) 40 else 30)
+            val s = dp(30)
             addView(icon, LinearLayout.LayoutParams(s, s))
-            addView(label, LinearLayout.LayoutParams(-1, sp(if (big) 25f else 21f)).apply { topMargin = dp(if (big) 4 else 2) })
+            addView(label, LinearLayout.LayoutParams(-1, sp(21f)).apply { topMargin = dp(2) })
             foreground = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null,
                 GradientDrawable().apply { cornerRadius = dp(13).toFloat(); setColor(0xFFFFFFFF.toInt()) })
             isHapticFeedbackEnabled = true
