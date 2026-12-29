@@ -48,6 +48,8 @@ class SettingsPanel(private val a: Activity, private val actions: Actions) {
         fun setAutoCloseSec(sec: Int)
         /** 재생 중 차량 제어 패널을 켜고 끔 (0.61) */
         fun carPanelChanged()
+        /** 첫 화면에 둘 차량 버튼 고르기 (0.96) */
+        fun editCarHome()
         /** 즐겨찾기를 지웠을 때 재생 화면 버튼 다시 그리기 (0.64) */
         fun favoritesChanged()
     }
@@ -181,6 +183,8 @@ class SettingsPanel(private val a: Activity, private val actions: Actions) {
             row(icon(R.drawable.ic_car), s(R.string.set_car_panel),
                 s(R.string.set_car_panel_desc) + if (!CarPanel.supported(a)) "\n" + s(R.string.set_car_panel_need) else "",
                 trailing = carSwitch) { carSwitch.toggle() },
+            row(spacer(), s(R.string.set_car_home), s(R.string.set_car_home_desc),
+                trailing = chevron()) { actions.editCarHome() },
             row(icon(R.drawable.ic_timer), s(R.string.set_auto_close), s(R.string.set_auto_close_desc),
                 below = segment(choices.map { s(R.string.seconds, it) }, choices.indexOf(actions.autoCloseSec())) {
                     actions.setAutoCloseSec(choices[it])

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 고르기: 지금 고른 음악 (0.96) -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33FFFFFF">
+    <item>
+        <shape>
+            <solid android:color="#FF1B3A28" />
+            <stroke android:width="2dp" android:color="@color/accent" />
+            <corners android:radius="13dp" />
+        </shape>
+    </item>
+</ripple>

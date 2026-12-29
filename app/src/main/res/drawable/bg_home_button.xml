@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 첫 화면의 큰 네모 버튼 (0.96). 선택(activated)되면 초록 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33FFFFFF">
+    <item>
+        <selector>
+            <item android:state_activated="true">
+                <shape><solid android:color="@color/accent" /><corners android:radius="13dp" /></shape>
+            </item>
+            <item>
+                <shape><solid android:color="@color/tile" /><corners android:radius="13dp" /></shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

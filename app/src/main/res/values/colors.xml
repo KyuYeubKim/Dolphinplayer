@@ -3,6 +3,7 @@
     <color name="bg">#FF121212</color>
     <color name="surface">#FF1C1C1C</color>
     <color name="surface2">#FF2A2A2A</color>
+    <color name="tile">#FF24282F</color>
     <color name="divider">#FF2E2E2E</color>
     <color name="accent">#FF1DB954</color>
     <color name="text">#FFFFFFFF</color>

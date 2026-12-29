@@ -6,7 +6,7 @@ Spotify API 없이 Android **MediaSession** 으로 지금 재생 중인 음악 �
 
 기능: 현재 곡(제목/아티스트/커버/진행바) · 재생 · 일시정지 · 정지 · 이전/다음 곡 · 셔플 · 라이브러리/대기열 · 재생 앱 전환
 · **YouTube Music**(노래 검색 · 홈 · 내 재생목록을 라이브러리에서 재생) · **YouTube**(썸네일 카드 → 영상 전체화면) — 차량에 공식 앱이 없어도 Premium 계정으로 사용
-· 위쪽 음악 버튼: Spotify · FLO(차량 기본 앱, 0.68) · YouTube · USB/SD · 블루투스 · 라디오 · 인터넷 라디오(0.78) · YT Music — 설정 → '위쪽 음악 버튼'(또는 버튼을 길게 누름)에서 보이기 · 순서(▲▼, 0.78)
+· 음악 고르기(맨 위 왼쪽 재생 앱 이름을 누름, 0.96): Spotify · FLO(차량 기본 앱, 0.68) · YouTube · USB/SD · 블루투스 · 라디오 · 인터넷 라디오(0.78) · YT Music — 설정 → '앱 고르기 화면의 음악 버튼'(또는 버튼을 길게 누름)에서 보이기 · 순서(▲▼, 0.78)
 
 **오픈소스**: D-Player 는 [GNU GPL v3](LICENSE) 입니다. YouTube 재생에 [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor)(GPL v3)를 씁니다.
 
@@ -25,7 +25,7 @@ CPU(ABI)별 이름으로 APK 를 만든다 (각 약 5MB — 0.65 까지는 Gecko
 | arm | `.../arm/release/app-arm-release.apk` → `D-Player-<버전>-armv7.apk` | 32비트 차량 |
 | x64 | `.../x64/release/app-x64-release.apk` → `D-Player-<버전>-x64.apk` | 에뮬레이터 시험용 (배포 안 함) |
 
-차량에는 `dist/D-Player-0.95-arm64.apk` 를 사이드로드. 이후에는 앱이 자동 업데이트한다.
+차량에는 `dist/D-Player-0.96-arm64.apk` 를 사이드로드. 이후에는 앱이 자동 업데이트한다.
 
 ## 권한: 알림 접근 (자동)
 
@@ -80,7 +80,7 @@ adb shell cmd notification allow_listener com.dolphin.mplayer/.MediaListenerServ
   플레이 화면 자리에 노래 리스트가 뜨고, 왼쪽 위 ← 로 돌아감.
 - **재생 정보 표시 (화면 아래)**(설정 → 재생, 켜기/끄기): 재생 중인 곡의 제목 · 가수를 '다른 앱 위에 표시' 창으로 하단 바 바로 위 가운데에 띄움
   (`StatusTicker`, 알림 접근 서비스 안에서 동작). 차량 상단 바(SystemUI)는 불투명하고 앱 창보다 위층이라 그 안에는 띄울 수 없음.
-- **앱 바로가기 (0.39~)**: 위쪽 플레이어 버튼(Spotify · YT Music · YouTube · USB) 오른쪽에 앱 버튼 최대 4개 (기본: 설치돼 있으면 D-Phone · 차량 Spotify).
+- **앱 바로가기 (0.39~)**: 앱 고르기 화면 아래에 앱 버튼 최대 4개 (0.96) (기본: 설치돼 있으면 D-Phone · 차량 Spotify).
   설정 → 재생 → 바로가기 앱, 또는 버튼을 길게 눌러 고름. 연 앱 위에 초록 **← 돌아가기** 버튼이 떠서 누르면 D-Player 로 돌아옴
   (끌어서 옮기기 · 위치 기억, `ReturnBubble`). 그 앱에서 뒤로 가기로도 돌아옴.
 - **라디오 저장 채널 (0.73)**: 라디오를 들을 때 앨범 이미지 자리에 D-Player 에 저장한 채널(주파수 + 방송 이름). 누르면 BYD SDK `controlMedia(MODE_RADIO, ACTION_PLAY, radio_band · radiofreq(kHz))` 로 화면 없이 바꿈, '+' 로 지금 채널 저장(미디어센터 재생 정보의 방송 이름을 미리 채움), 길게 눌러 이름 바꾸기 · 지우기. 차 미디어센터의 즐겨찾기는 BYD 시스템 앱만 읽을 수 있어(signature|system) 따로 저장. 0.74: 차는 'FM 93.9 MHz' 만 주므로 수도권 주파수 표(`RadioInfo.kt`)로 방송사 · 채널명, 로고는 [radio-browser.info](https://www.radio-browser.info) API(FM 주파수 칸은 없음)에서 채널명으로 찾아 한 번 받아 둠. 0.76: 펌웨어에서 BYDAUTO_MULTIMEDIA_SET 은 signature, 미디어센터 MediaService 는 STARTSERVER(signatureOrSystem) 권한이라 일반 앱은 주파수를 지정할 수 없음(우회하지 않음) → 저장 채널을 누르면 미디어센터 재생 세션의 다음/이전(skipToNext/Previous)을 그 주파수가 나올 때까지 누름(최대 40번, 한 바퀴 돌면 멈춤). 권한이 있는 펌웨어면 SDK 로 바로. 미디어센터의 재생 세션은 재생 · 일시정지 · 다음 · 이전만 받고(playFromMediaId · 사용자 명령 없음), 화면 없이 부를 수 있는 통로(MediaService)는 시스템 전용이라 주파수를 바로 고르는 정식 방법은 없음.
@@ -94,7 +94,7 @@ adb shell cmd notification allow_listener com.dolphin.mplayer/.MediaListenerServ
 - **지금 시각 (0.90)**: 플레이 화면의 재생 앱 줄(`sourceRow`, FrameLayout)에서 재생 앱 버튼은 가운데, 오른쪽 빈자리에 `TextClock`(28sp, 시스템 12/24시간 설정을 따름 h:mm / H:mm). 즐겨찾기 줄은 sourceRow 바로 아래에 끼움.
 - **음량 맞추기 (0.83)**: `Loudness.kt` 의 ExoPlayer 오디오 처리기(`DefaultRenderersFactory.buildAudioSink` 에 끼움)가 재생 직전 소리를 BS.1770 K 가중으로 재서 Spotify 음량 평준화 '보통'(-14 LUFS)에 맞춤. YouTube 원곡은 -5~-9 LUFS 라 5~9dB 줄어듦. 긴 평균 약 10초(조용한 곳 제외), 줄일 땐 빠르게 · 올릴 땐 천천히(최대 +6dB), 엔진별(yt · ytvideo · radio · usb) 이득을 기억해 다음 시동 첫 곡부터. 설정 → 재생 '음량 맞추기'(기본 켬).
 - **재생 정보 띠 (0.80)**: 띠는 앱에 하나(`StatusTicker.startShared`). 알림 접근 서비스가 연결되면 거기서, 시동 뒤 서비스가 안 붙으면(차에서 다시 연결 요청이 안 먹힐 때가 있음) D-Player 화면이 열릴 때 앱에서 시작 — 세션 읽기는 권한만 있으면 됨. 서비스 연결이 끊겨도 권한이 남아 있으면 띠는 그대로.
-- **재생 중 차량 제어 패널 (0.61~)**(설정 → 재생): 재생 중 앨범 이미지 자리에 DolphinControl 하단바에서 고른 기능(열선 · 창문 · 에어컨). 좌우로 밀면 앨범 이미지 ↔ 패널 (0.71, 앨범 이미지 줄 · 제목 줄 어디서든 0.72). 창문은 한 번 누름, 썬쉐이드는 길게 누름.
+- **첫 화면 차량 버튼 (0.61~, 0.96 새 디자인)**(설정 → 재생): 곡 정보 · 재생 버튼 아래에 DolphinControl 하단바 기능 중 고른 6개를 큰 버튼으로. 나머지는 '차량 전체'. 앨범 이미지를 누르거나 버튼 칸을 좌우로 밀면 큰 앨범 화면(셔플 · 정지, 라디오는 채널 목록) ↔ 차량 버튼. 창문은 한 번 누름, 썬쉐이드는 길게 누름.
 - 왼쪽 위 **설정**(톱니바퀴): 전체 화면 설정 — 재생(라이브러리 자동 닫기) · 계정(YouTube) · 권한 · 업데이트 · 정보.
 
 ## YouTube Music / YouTube
@@ -125,7 +125,7 @@ YouTube 가 제공하는 공식 방식이 아니며, **YouTube Premium 계정으
 
 ## USB / MicroSD (`local/`)
 
-위쪽 **USB 아이콘**: USB·SD 카드의 음악·영상을 D-Player 가 직접 재생 (ExoPlayer).
+앱 고르기의 **USB 버튼**: USB·SD 카드의 음악·영상을 D-Player 가 직접 재생 (ExoPlayer).
 
 - 라이브러리: 저장소(USB, SD 카드, 내부 저장소) → 폴더 → 파일. 폴더마다 **전체 재생 (셔플)**
 - 음악은 MediaSession(태그 `D-Player Local`)으로 내보내 플레이 화면·재생 목록·핸들 버튼이 그대로 동작

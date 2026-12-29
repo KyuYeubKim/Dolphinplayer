@@ -219,84 +219,103 @@
             android:gravity="center"
             android:orientation="vertical"
             android:paddingHorizontal="16dp"
-            android:paddingTop="60dp"
-            android:paddingBottom="16dp">
+            android:paddingTop="6dp"
+            android:paddingBottom="12dp">
 
-            <!-- 재생 앱 (가운데) + 지금 시각 (오른쪽 빈자리, 0.90) -->
-            <FrameLayout
+            <!-- 맨 윗줄 (0.96): 재생 앱(누르면 앱 고르기) · 시각 · 설정 -->
+            <LinearLayout
                 android:id="@+id/sourceRow"
                 android:layout_width="match_parent"
-                android:layout_height="40dp">
-
-            <TextClock
-                android:id="@+id/clock"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:layout_gravity="end|center_vertical"
-                android:fontFamily="sans-serif-medium"
-                android:format12Hour="h:mm"
-                android:format24Hour="H:mm"
-                android:gravity="center_vertical|end"
-                android:includeFontPadding="false"
-                android:paddingEnd="4dp"
-                android:singleLine="true"
-                android:textColor="@color/text"
-                android:textSize="28sp" />
-
-            <LinearLayout
-                android:id="@+id/btnSource"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_gravity="center_horizontal"
-                android:background="?android:attr/selectableItemBackground"
-                android:contentDescription="@string/cd_source"
+                android:layout_height="48dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp">
+                android:orientation="horizontal">
 
-                <ImageView
-                    android:id="@+id/sourceIcon"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:src="@drawable/ic_music" />
-
-                <TextView
-                    android:id="@+id/sourceLabel"
+                <LinearLayout
+                    android:id="@+id/btnSource"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:ellipsize="end"
-                    android:maxWidth="280dp"
-                    android:singleLine="true"
-                    android:text="@string/no_session"
-                    android:textColor="@color/text_dim"
-                    android:textSize="14sp" />
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_home_button"
+                    android:contentDescription="@string/cd_source"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp">
 
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginStart="6dp"
-                    android:src="@drawable/ic_swap" />
+                    <ImageView
+                        android:id="@+id/sourceIcon"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:src="@drawable/ic_music" />
+
+                    <TextView
+                        android:id="@+id/sourceLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="9dp"
+                        android:ellipsize="end"
+                        android:maxWidth="200dp"
+                        android:singleLine="true"
+                        android:text="@string/no_session"
+                        android:textColor="@color/text"
+                        android:textSize="17sp" />
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_marginStart="6dp"
+                        android:src="@drawable/ic_expand_more" />
+                </LinearLayout>
+
+                <TextClock
+                    android:id="@+id/clock"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:format12Hour="h:mm"
+                    android:format24Hour="H:mm"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="@color/text"
+                    android:textSize="30sp" />
+
+                <ImageButton
+                    android:id="@+id/btnSettings"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_home_button"
+                    android:contentDescription="@string/settings"
+                    android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_settings" />
             </LinearLayout>
-            </FrameLayout>
 
             <ImageView
                 android:id="@+id/cover"
                 android:layout_width="260dp"
                 android:layout_height="260dp"
                 android:layout_marginTop="12dp"
-                android:background="@drawable/bg_cover"
+                android:background="@drawable/bg_cover_big"
                 android:clipToOutline="true"
                 android:padding="0dp"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_music" />
 
-            <!-- 제목·가수 + 진행바. 차량 제어 패널이 보이면 한 줄로 (왼쪽 제목, 오른쪽 짧은 진행바, 0.62) -->
+            <!-- 제목·가수 + 진행바 (0.96: 첫 화면에선 왼쪽에 작은 앨범 이미지가 들어옴 — MainActivity.setHead) -->
             <LinearLayout
-                android:id="@+id/infoRow"
+                android:id="@+id/headRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
+                android:layout_marginTop="16dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/infoRow"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:gravity="center_vertical"
                 android:orientation="vertical">
 
@@ -343,7 +362,7 @@
                         android:id="@+id/progress"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="match_parent"
-                        android:layout_height="4dp"
+                        android:layout_height="5dp"
                         android:max="100"
                         android:progressBackgroundTint="@color/surface2"
                         android:progressTint="@color/accent" />
@@ -372,6 +391,7 @@
                     </FrameLayout>
                 </LinearLayout>
             </LinearLayout>
+            </LinearLayout>
 
             <!-- 컨트롤 -->
             <LinearLayout
@@ -394,23 +414,14 @@
                     android:contentDescription="@string/cd_prev"
                     android:src="@drawable/ic_prev" />
 
-                <FrameLayout
-                    android:layout_width="0dp"
-                    android:layout_height="80dp"
-                    android:layout_weight="1.3">
-
-                    <ImageButton
-                        android:id="@+id/btnPlay"
-                        android:layout_width="72dp"
-                        android:layout_height="72dp"
-                        android:layout_gravity="center"
-                        android:background="@drawable/bg_play"
-                        android:contentDescription="@string/cd_play"
-                        android:scaleType="fitCenter"
-                        android:padding="18dp"
-                        android:src="@drawable/ic_play"
-                        android:tint="#000000" />
-                </FrameLayout>
+                <ImageButton
+                    android:id="@+id/btnPlay"
+                    style="@style/CtrlButton"
+                    android:layout_weight="1.7"
+                    android:background="@drawable/bg_play"
+                    android:contentDescription="@string/cd_play"
+                    android:src="@drawable/ic_play"
+                    android:tint="#06240F" />
 
                 <ImageButton
                     android:id="@+id/btnNext"
@@ -438,7 +449,7 @@
                     android:layout_width="0dp"
                     android:layout_height="60dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_rail_button"
+                    android:background="@drawable/bg_home_button"
                     android:contentDescription="@string/cd_queue"
                     android:gravity="center"
                     android:orientation="horizontal">
@@ -466,8 +477,8 @@
                     android:layout_width="0dp"
                     android:layout_height="60dp"
                     android:layout_weight="1"
-                    android:layout_marginStart="12dp"
-                    android:background="@drawable/bg_rail_button"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_home_button"
                     android:contentDescription="@string/cd_library"
                     android:gravity="center"
                     android:orientation="horizontal">
@@ -489,150 +500,55 @@
                         android:textSize="16sp"
                         android:textStyle="bold" />
                 </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btnCarAll"
+                    android:layout_width="0dp"
+                    android:layout_height="60dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_home_button"
+                    android:contentDescription="@string/car_all"
+                    android:gravity="center"
+                    android:visibility="gone"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/carAllIcon"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:duplicateParentState="true"
+                        android:src="@drawable/ic_car" />
+
+                    <TextView
+                        android:id="@+id/carAllLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:duplicateParentState="true"
+                        android:maxLines="1"
+                        android:text="@string/car_all"
+                        android:textColor="@color/chip_text"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
-            <!-- 설정 -->
-            <ImageButton
-                android:id="@+id/btnSettings"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_gravity="top|start"
-                android:layout_margin="6dp"
-                android:background="@drawable/bg_round_button"
-                android:contentDescription="@string/settings"
-                android:padding="14dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_settings" />
-
-            <!-- 플레이어 선택: Spotify / YT Music (라이브러리=내 재생목록) / YouTube (전체화면) / USB·SD / 블루투스
-                 + 오른쪽 끝에 앱 바로가기 (가운데 빈 칸이 늘어나 밀어 줌, 좁으면 빈 칸이 0 이 됨) -->
-            <!-- 버튼이 칸보다 많으면 옆으로 밀어서 고름 (0.65). fillViewport 로 넉넉할 땐 빈 칸이 늘어나 바로가기는 오른쪽 끝 -->
-            <HorizontalScrollView
-                android:id="@+id/railScroll"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_gravity="top|start"
-                android:layout_marginStart="58dp"
-                android:layout_marginEnd="10dp"
-                android:layout_marginTop="8dp"
-                android:fillViewport="true"
-                android:overScrollMode="never"
-                android:scrollbars="none">
-
+            <!-- 앱 고르기 · 차량 전체 화면 (0.96, OverlayPage 가 채움) — 맨 윗줄 아래를 덮음 -->
             <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageButton
-                    android:id="@+id/btnSpotify"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="@drawable/bg_player_icon"
-                    android:contentDescription="@string/spotify"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_logo_spotify" />
-
-                <!-- FLO (차량 기본 음악 앱, 0.68) — 아이콘은 FLO 앱 것, 차에 있을 때만 -->
-                <ImageButton
-                    android:id="@+id/btnFlo"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_player_icon"
-                    android:contentDescription="@string/flo_title"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:visibility="gone" />
-
-                <ImageButton
-                    android:id="@+id/btnYt"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_player_icon"
-                    android:contentDescription="@string/yt_video"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_logo_youtube" />
-
-                <ImageButton
-                    android:id="@+id/btnLocal"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_player_icon"
-                    android:contentDescription="@string/local_title"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_logo_usb" />
-
-                <ImageButton
-                    android:id="@+id/btnBt"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_player_icon"
-                    android:contentDescription="@string/bt_title"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_logo_bt" />
-
-                <!-- 차량 라디오 (미디어센터, 0.65) — 차에만 있음 -->
-                <ImageButton
-                    android:id="@+id/btnRadio"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_player_icon"
-                    android:contentDescription="@string/radio_title"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_logo_radio"
-                    android:visibility="gone" />
-
-                <!-- 인터넷 라디오 (0.78) — 방송사 공개 스트림, 지역이 바뀌어도 이어짐 -->
-                <ImageButton
-                    android:id="@+id/btnIRadio"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_player_icon"
-                    android:contentDescription="@string/iradio_title"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_logo_iradio" />
-
-                <!-- YT Music 은 차에서 느려 (웹 재생) 맨 뒤로 (0.48) -->
-                <ImageButton
-                    android:id="@+id/btnYtMusic"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_player_icon"
-                    android:contentDescription="@string/yt_music"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_logo_ytmusic" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1"
-                    android:minWidth="16dp" />
-
-                <!-- 앱 바로가기 (D-Phone · Spotify 등, AppShortcuts) — MainActivity.refreshShortcuts 가 채움, 오른쪽 정렬 -->
-                <LinearLayout
-                    android:id="@+id/appShortcuts"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal" />
-            </LinearLayout>
-            </HorizontalScrollView>
+                android:id="@+id/pagePane"
+                android:layout_width="520dp"
+                android:layout_height="match_parent"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="62dp"
+                android:background="@color/bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="12dp"
+                android:visibility="gone" />
         </FrameLayout>
 
     </LinearLayout>

@@ -152,10 +152,8 @@ class MainActivity : Activity() {
     private lateinit var coverSpaceTop: View
     private lateinit var coverSpaceBottom: View
     private var carShown = false
-    /** 재생 중 패널을 옆으로 밀어 앨범 이미지를 보는 중 (멈춰서 패널이 닫히면 풀림 → 다음 재생 땐 다시 패널) */
+    /** 차량 버튼 대신 큰 앨범 이미지(라디오면 채널 목록)를 보는 중 — 앨범을 누르거나 옆으로 밀어 바꿈 (0.96 부터 멈춰 있어도 그대로) */
     private var carUserCover = false
-    /** 멈춰 있을 때 앨범 이미지를 옆으로 밀어 패널을 연 상태 (0.91) — 다시 밀거나 재생이 시작되면 풀림 */
-    private var carUserPanel = false
     private var carRetryAt = 0L
     private var lastCoverDp = 260
     // 즐겨찾기 바로 재생 (0.64): 재생 앱 이름 아래 버튼 줄
@@ -197,17 +195,12 @@ class MainActivity : Activity() {
     /** 지금 보는 앨범·재생목록 화면의 재생목록 id (곡을 누르면 그 목록을 이어서 재생) */
     private var ytPageList: String? = null
     private var searchDialogOpen = false
-    private lateinit var btnYtMusic: View
-    private lateinit var btnSpotify: View
-    private lateinit var btnLocal: View
-    private lateinit var btnBt: View
-    private lateinit var btnRadio: View
-    private lateinit var btnIRadio: View
+    /** 앱 고르기 · 차량 전체 화면 (0.96) */
+    private lateinit var overlayPage: OverlayPage
+    private lateinit var headRow: LinearLayout
+    private lateinit var btnCarAll: View
     /** 인터넷 라디오가 플레이어일 때 앨범 이미지 자리: 방송 정보 + 채널 (0.78) */
     private lateinit var iradioView: IRadioView
-    private lateinit var btnFlo: View
-    private lateinit var appShortcuts: LinearLayout
-    private lateinit var btnYt: View
     private lateinit var sourceIcon: ImageView
     private lateinit var sourceLabel: TextView
     private lateinit var timeElapsed: TextView
@@ -331,7 +324,6 @@ class MainActivity : Activity() {
         }
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             if (checkOtherAppPlaying()) {
-                updatePlayerChips()
                 if (isListVisible() && listMode == ListMode.YOUTUBE) {
                     followPlayer()
                     loadList()
@@ -418,12 +410,7 @@ class MainActivity : Activity() {
         }
         setupStatus.setOnClickListener { showAdbLog() }
         btnPlay.setOnClickListener { togglePlay() }
-        findViewById<View>(R.id.btnNext).setOnClickListener {
-            controller?.transportControls?.skipToNext()
-                ?: if (isSpotifyPlayer()) withSpotifyController { it.transportControls.skipToNext() }
-                else if (pinned() == BT_PKG) withBtController { it.transportControls.skipToNext() }
-                else mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
-        }
+        findViewById<View>(R.id.btnNext).setOnClickListener { skipNext() }
         findViewById<View>(R.id.btnPrev).setOnClickListener {
             controller?.transportControls?.skipToPrevious()
                 ?: if (isSpotifyPlayer()) withSpotifyController { it.transportControls.skipToPrevious() }
@@ -431,7 +418,10 @@ class MainActivity : Activity() {
                 else mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         }
         findViewById<View>(R.id.btnStop).setOnClickListener { stop() }
-        findViewById<View>(R.id.btnSource).setOnClickListener { showSources() }
+        findViewById<View>(R.id.btnSource).setOnClickListener {
+            if (overlayPage.page == OverlayPage.Page.SOURCES) closePage() else openSourcesPage()
+        }
+        findViewById<View>(R.id.btnSource).setOnLongClickListener { editSources(); true }
         btnShuffle.setOnClickListener { toggleShuffle() }
         HangulNames.addListener(onHangulName)
         listPane = findViewById(R.id.listPane)
@@ -442,21 +432,22 @@ class MainActivity : Activity() {
             // DolphinControl 이 없거나 예전 버전 · 고른 기능 없음 → 앨범 이미지로 (30초 뒤 다시 시도)
             carRetryAt = SystemClock.elapsedRealtime() + 30_000
             setCarShown(false)
-        }, onSwipe = {
-            if (carUserPanel && !isPlayingNow()) {
-                // 멈춘 채 밀어서 연 패널 → 바로 앨범 이미지로
-                carUserPanel = false
-                main.removeCallbacks(carHide)
-                setCarShown(false)
-            } else {
-                carUserCover = true
-                updateCarPanel()
+            if (overlayPage.page == OverlayPage.Page.CAR) {
+                closePage()
+                toast(getString(R.string.car_no_dc))
             }
+        }, onSwipe = {
+            carUserCover = true
+            updateCarPanel()
         })
-        (playerContent as LinearLayout).addView(carPanel.view,
+        overlayPage = OverlayPage(this, onPlay = { togglePlay() }, onNext = { skipNext() })
+        headRow = findViewById(R.id.headRow)
+        cover.clipToOutline = true // XML 속성은 Android 12 부터라 차에선 안 먹음
+        cover.setOnClickListener { toggleCover() }
+        (playerContent as LinearLayout).addView(carPanel.home,
             (playerContent as LinearLayout).indexOfChild(cover) + 1,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
-        carPanel.view.visibility = View.GONE
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(10) })
+        carPanel.home.visibility = View.GONE
         radioPresets = RadioPresets(this, images, onTune = { tuneRadio(it) }, onSwipe = {
             // 차량 제어 패널을 밀어 채널 목록을 보는 중이면 다시 패널로
             if (carUserCover) {
@@ -489,40 +480,17 @@ class MainActivity : Activity() {
         coverSpaceBottom = View(this).apply { visibility = View.GONE }
         (playerContent as LinearLayout).addView(coverSpaceTop, (playerContent as LinearLayout).indexOfChild(cover),
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        (playerContent as LinearLayout).addView(coverSpaceBottom, (playerContent as LinearLayout).indexOfChild(findViewById(R.id.infoRow)),
+        (playerContent as LinearLayout).addView(coverSpaceBottom, (playerContent as LinearLayout).indexOfChild(headRow),
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         btnLibrary = findViewById(R.id.btnLibrary)
         btnLibrary.setOnClickListener { toggleList(library = true) }
         btnQueue = findViewById(R.id.btnQueue)
         btnQueue.setOnClickListener { toggleList(library = false) }
+        btnCarAll = findViewById(R.id.btnCarAll)
+        btnCarAll.setOnClickListener { if (carShown) openCarPage() else toggleCover() }
         findViewById<View>(R.id.btnListClose).setOnClickListener { upOrCloseList() }
         findViewById<View>(R.id.btnSettings).setOnClickListener { showSettings() }
         settingsPanel = SettingsPanel(this, settingsActions)
-        settingsPanel.onBetaChanged = { updateRailButtons() }
-        btnYtMusic = findViewById(R.id.btnYtMusic)
-        btnYt = findViewById(R.id.btnYt)
-        btnYtMusic.setOnClickListener { selectYtMusic() }
-        btnSpotify = findViewById(R.id.btnSpotify)
-        btnSpotify.setOnClickListener { selectSpotify() }
-        btnLocal = findViewById(R.id.btnLocal)
-        btnLocal.setOnClickListener { selectLocal() }
-        btnBt = findViewById(R.id.btnBt)
-        btnBt.setOnClickListener { selectBluetooth() }
-        btnRadio = findViewById(R.id.btnRadio)
-        btnRadio.setOnClickListener { selectRadio() }
-        btnIRadio = findViewById(R.id.btnIRadio)
-        btnIRadio.setOnClickListener { selectIRadio() }
-        btnFlo = findViewById(R.id.btnFlo)
-        btnFlo.setOnClickListener { selectFlo() }
-        // 위쪽 음악 버튼을 길게 누르면 보이기 · 순서 바꾸기 (0.78)
-        listOf(btnSpotify, btnFlo, btnYt, btnLocal, btnBt, btnRadio, btnIRadio, btnYtMusic).forEach {
-            it.setOnLongClickListener { editSources(); true }
-        }
-        playerIcon(FLO_PKG)?.let { (btnFlo as ImageButton).setImageDrawable(it) }
-        updateRailButtons()
-        appShortcuts = findViewById(R.id.appShortcuts)
-        refreshShortcuts()
-        btnYt.setOnClickListener { openYtVideo() }
         emptyText.setOnClickListener { onEmptyClick() }
         YtEngine.listener = { onYtMessage(it) }
         // 이용 안내에 동의한 뒤에만 재생 엔진 · 이어 듣기를 시작 (설치 · 업데이트 뒤 처음이면 동의 창에서 [동의하고 시작] 때) — 0.58
@@ -667,7 +635,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        updatePlayerChips()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -714,47 +681,49 @@ class MainActivity : Activity() {
         lastCoverDp = coverDp
         playerPane.post { fitPlayerHeight(coverDp) }
 
-        // 좁은 창(7:3 의 오른쪽 등)에서도 재생 버튼 아이콘이 작아지지 않게 여백을 폭에 맞춤
-        // 컨트롤 줄 실제 폭 = 플레이 화면 폭 - 좌우 여백(16dp × 2), 버튼 4개(1) + 재생(1.3)
-        // 차량 제어 패널이 보이면 재생 버튼 · 재생 목록/라이브러리를 조금 작게 → 패널 자리 확보 (0.63)
-        // 차량 제어 패널을 켜 두면 앨범 이미지일 때도 같은 크기 (밀어서 바꿀 때 버튼이 커졌다 작아졌다 하지 않게, 0.74)
-        val small = carShown || radioShown || CarPanel.isEnabled(this)
-        // 패널 · 채널 목록이 남는 높이를 차지하지 않을 때(앨범 이미지)는 빈칸이 대신 차지 → 재생 버튼 줄이 늘 맨 아래 (0.77)
-        val spacer = if (small && !carShown && !radioShown) View.VISIBLE else View.GONE
+        overlayPage.pane.layoutParams = overlayPage.pane.layoutParams.apply { width = dp(minOf(560, paneDp - 24)) }
+        if (listOpen && compact) closePage()
+
+        // 차량 버튼을 켜 두었는지 (0.96): 첫 화면이면 이전 · 재생 · 다음만, 큰 앨범 화면이면 셔플 · 정지까지
+        val car = CarPanel.isEnabled(this)
+        val rowDp = minOf(560, paneDp - 24) - 32
+        // 앨범 이미지 화면에서는 빈칸이 위아래로 남는 높이를 나눠 가져 재생 버튼 줄이 늘 맨 아래 (0.77)
+        val spacer = if (!carShown && !radioShown) View.VISIBLE else View.GONE
         coverSpaceTop.visibility = spacer
         coverSpaceBottom.visibility = spacer
-        val rowDp = minOf(560, paneDp - 24) - 32
-        val btnDp = rowDp / 5.3f
-        val ctrlH = if (small) 48 else 64
-        val pad = if (small) dp(13) else dp(((minOf(64f, btnDp) - 30) / 2).toInt().coerceIn(4, 18))
-        listOf(R.id.btnShuffle, R.id.btnPrev, R.id.btnNext, R.id.btnStop).forEach {
-            val b = findViewById<View>(it)
+        val pad = dp(if (rowDp < 300) 10 else 14)
+        val ctrl = listOf(R.id.btnShuffle, R.id.btnPrev, R.id.btnPlay, R.id.btnNext, R.id.btnStop).map { findViewById<View>(it) }
+        ctrl.first().visibility = if (carShown) View.GONE else View.VISIBLE
+        ctrl.last().visibility = ctrl.first().visibility
+        val firstCtrl = ctrl.first { it.visibility == View.VISIBLE }
+        ctrl.forEach { b ->
             b.setPadding(pad, pad, pad, pad)
-            b.layoutParams = b.layoutParams.apply { height = dp(ctrlH) }
+            b.layoutParams = (b.layoutParams as LinearLayout.LayoutParams).apply {
+                height = dp(64)
+                marginStart = if (b === firstCtrl) 0 else dp(8)
+            }
         }
-        val playDp = if (small) 54 else minOf(72, (btnDp * 1.3f).toInt() - 4).coerceAtLeast(52)
-        btnPlay.layoutParams = btnPlay.layoutParams.apply { width = dp(playDp); height = dp(playDp) }
-        btnPlay.setPadding(dp(playDp / 4), dp(playDp / 4), dp(playDp / 4), dp(playDp / 4))
-        (btnPlay.parent as View).layoutParams = (btnPlay.parent as View).layoutParams.apply { height = dp(if (small) 58 else 80) }
-        (findViewById<View>(R.id.ctrlRow).layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (small) 4 else 12)
-        (findViewById<View>(R.id.listRow).layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (small) 8 else 20)
+        // 맨 윗줄: 좁으면 시각을 빼고 앱 이름 자리를 확보
+        val clock = findViewById<View>(R.id.clock)
+        clock.visibility = if (rowDp < 300) View.GONE else View.VISIBLE
+        sourceLabel.maxWidth = dp((rowDp - 48 - 85 - (if (clock.visibility == View.VISIBLE) 100 else 8)).coerceAtLeast(40))
 
-        // 재생 목록 / 라이브러리: 아주 좁으면 아이콘을 글자 위로 (글자가 잘리지 않게)
-        val stacked = rowDp < 300
-        listOf(btnQueue, btnLibrary).forEach { b ->
+        // 재생 목록 / 라이브러리 / 차량: 좁으면 아이콘을 글자 위로 (글자가 잘리지 않게)
+        btnCarAll.visibility = if (car) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.carAllLabel).setText(if (carShown) R.string.car_all else R.string.car_buttons)
+        val stacked = rowDp < (if (car) 400 else 300)
+        listOf(btnQueue, btnLibrary, btnCarAll).forEach { b ->
             (b as LinearLayout).orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            b.layoutParams = b.layoutParams.apply {
-                height = dp(if (stacked) (if (small) 60 else 76) else (if (small) 44 else 60))
-            }
-            b.getChildAt(0).layoutParams = b.getChildAt(0).layoutParams.apply {
-                width = dp(if (small) 22 else 28); height = width
-            }
-            (b.getChildAt(1) as TextView).textSize = if (small) 14f else 16f
+            b.layoutParams = b.layoutParams.apply { height = dp(if (stacked) 64 else 56) }
+            b.getChildAt(0).layoutParams = b.getChildAt(0).layoutParams.apply { width = dp(26); height = width }
+            (b.getChildAt(1) as TextView).textSize = if (stacked) 13f else 15.5f
             (b.getChildAt(1).layoutParams as LinearLayout.LayoutParams).apply {
                 marginStart = if (stacked) 0 else dp(8)
-                topMargin = if (stacked) dp(4) else 0
+                topMargin = if (stacked) dp(2) else 0
             }
         }
+        (findViewById<View>(R.id.ctrlRow).layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (carShown) 10 else 12)
+        (findViewById<View>(R.id.listRow).layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
         updateCarPanel()
         sendVideoHint()
     }
@@ -813,7 +782,7 @@ class MainActivity : Activity() {
         if (want == radioShown) return
         radioShown = want
         if (layout) {
-            compactInfo(carShown || radioShown)
+            setHead()
             applyLayout()
         }
     }
@@ -849,7 +818,6 @@ class MainActivity : Activity() {
             YtEngine.quiet()
             pin(MEDIA_PKG)
             rememberOtherApps()
-            updatePlayerChips()
         }
         val c = activeSessions().firstOrNull { it.packageName == MEDIA_PKG && looksLikeRadio(it) }
             ?: return toast(getString(R.string.radio_tune_need_radio))
@@ -905,64 +873,114 @@ class MainActivity : Activity() {
 
     // ---- 재생 중 차량 제어 패널 (0.61) ----
 
-    private val carHide = Runnable {
-        setCarShown(false)
-        carUserCover = false
-    }
-
-    /** 패널이 보이면 제목·가수(왼쪽)와 짧은 진행바(오른쪽)를 한 줄로 → 패널 자리를 더 넓게 (0.62) */
-    private fun compactInfo(on: Boolean) {
+    /**
+     * 곡 정보 줄 (0.96). 첫 화면(차량 버튼): 왼쪽에 작은 앨범 이미지, 오른쪽에 제목 · 가수 · 진행바.
+     * 라디오 채널 목록: 제목(왼쪽)과 짧은 진행바(오른쪽) 한 줄. 큰 앨범 화면: 가운데 정렬로 위아래.
+     */
+    private fun setHead() {
+        val content = playerContent as LinearLayout
         val row = findViewById<LinearLayout>(R.id.infoRow)
-        val titleBox = findViewById<View>(R.id.titleBox)
-        val progressBox = findViewById<View>(R.id.progressBox)
-        val artist = findViewById<TextView>(R.id.artist)
-        row.orientation = if (on) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        (row.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (on) 10 else 20)
-        titleBox.layoutParams = if (on) LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.4f)
-        else LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        progressBox.layoutParams = if (on) LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.6f)
-            .apply { marginStart = dp(12); gravity = android.view.Gravity.BOTTOM } // 진행바를 앨범 화면과 같은 높이에 (0.77)
-        else LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            .apply { topMargin = dp(20) }
-        val g = if (on) android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL else android.view.Gravity.CENTER
+        val home = carShown
+        val oneLine = !home && radioShown
+        val parent = if (home) headRow else content
+        if (cover.parent !== parent) {
+            (cover.parent as ViewGroup).removeView(cover)
+            if (home) headRow.addView(cover, 0) else content.addView(cover, content.indexOfChild(coverSpaceTop) + 1)
+        }
+        // 첫 화면: 곡 정보 → 재생 버튼 → 차량 버튼 칸 → 아랫줄 순서. 그 밖에는 앨범/채널 → 곡 정보 → 재생 버튼
+        val ctrlRow = findViewById<View>(R.id.ctrlRow)
+        val list = findViewById<View>(R.id.listRow)
+        listOf(carPanel.home).forEach { v ->
+            content.removeView(v)
+            content.addView(v, content.indexOfChild(if (home) list else ctrlRow))
+        }
+        (headRow.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (home || oneLine) 10 else 16)
+        (row.layoutParams as LinearLayout.LayoutParams).marginStart = if (home) dp(12) else 0
+        row.orientation = if (oneLine) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val match = LinearLayout.LayoutParams.MATCH_PARENT
+        val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
+        findViewById<View>(R.id.titleBox).layoutParams =
+            if (oneLine) LinearLayout.LayoutParams(0, wrap, 0.4f) else LinearLayout.LayoutParams(match, wrap)
+        findViewById<View>(R.id.progressBox).layoutParams =
+            if (oneLine) LinearLayout.LayoutParams(0, wrap, 0.6f).apply { marginStart = dp(12); gravity = android.view.Gravity.BOTTOM }
+            else LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(if (home) 12 else 14) }
+        val g = if (home || oneLine) android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL else android.view.Gravity.CENTER
         title.gravity = g
         artist.gravity = g
-        title.textSize = if (on) 18f else 24f
-        artist.textSize = if (on) 13f else 16f
-        (artist.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (on) 1 else 4)
-        row.requestLayout()
+        title.textSize = if (oneLine) 18f else 25f
+        artist.textSize = if (oneLine) 13f else 16.5f
+        (artist.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (oneLine) 1 else 3)
+        content.requestLayout()
     }
 
-    /** 설정에서 켰고 · 재생 중이고 · 플레이 화면이 보일 때만 앨범 이미지 대신 패널 (멈추면 1.5초 뒤 앨범 이미지 — 곡 넘김 때 깜빡이지 않게) */
-    private fun isPlayingNow(): Boolean {
-        val st = controller?.playbackState?.state
-        return st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+    /** 큰 앨범 이미지(라디오면 채널 목록) ↔ 차량 버튼 */
+    private fun toggleCover() {
+        if (!CarPanel.isEnabled(this)) return
+        if (!carUserCover && !carShown) carRetryAt = 0L // 연결이 안 돼 앨범이 보이던 중이면 바로 다시 시도
+        else carUserCover = !carUserCover
+        updateCarPanel()
     }
 
-    private fun carAllowed() = resumed && CarPanel.isEnabled(this) && playerPane.visibility == View.VISIBLE &&
-        SystemClock.elapsedRealtime() >= carRetryAt
+    // ---- 앱 고르기 · 차량 전체 (0.96) ----
 
-    private fun updateCarPanel() {
-        if (!::carPanel.isInitialized) return
-        val playing = isPlayingNow()
-        val allowed = carAllowed()
-        main.removeCallbacks(carHide)
-        if (playing) carUserPanel = false // 재생이 시작되면 평소 규칙대로 (멈추면 1.5초 뒤 앨범 이미지)
-        when {
-            allowed && playing -> setCarShown(!carUserCover)
-            allowed && carUserPanel -> setCarShown(true) // 멈춰 있어도 밀어서 연 패널은 그대로 (0.91)
-            allowed && (carShown || carUserCover) -> main.postDelayed(carHide, 1500)
-            else -> setCarShown(false)
+    private fun closePage() {
+        if (!::overlayPage.isInitialized || overlayPage.page == OverlayPage.Page.NONE) return
+        overlayPage.close()
+        updateCarPanel()
+    }
+
+    private fun openCarPage() {
+        overlayPage.showCar(carPanel.full, onEdit = { carPanel.editHome() }, onClose = { closePage() })
+        updateCarPanel()
+    }
+
+    private fun openSourcesPage() {
+        // 분할에서 목록이 플레이 화면을 덮고 있으면 맨 윗줄이 안 보이므로 여기로 올 일이 없음
+        val player = currentPlayer()
+        val sources = railSources().map { k ->
+            val (active, select) = when (k) {
+                "spotify" -> (player?.startsWith("com.spotify") == true) to ::selectSpotify
+                "flo" -> (player == FLO_PKG) to ::selectFlo
+                "youtube" -> false to ::openYtVideo
+                "usb" -> (player == LOCAL_KEY) to ::selectLocal
+                "bt" -> (player == BT_PKG) to ::selectBluetooth
+                "radio" -> (player == MEDIA_PKG) to ::selectRadio
+                "iradio" -> (player == IRADIO_KEY) to ::selectIRadio
+                else -> (player == packageName) to ::selectYtMusic
+            }
+            OverlayPage.Entry(sourceLabel(k), sourceDrawable(k), active, click = {
+                closePage()
+                // 라디오는 고르면 채널 목록부터, 다른 음악은 차량 버튼이 있는 첫 화면
+                if (k != "youtube") carUserCover = k == "radio" || k == "iradio"
+                select()
+                updateCarPanel()
+            }, hold = { editSources() })
         }
+        val apps = AppShortcuts.list(this).map { pkg ->
+            OverlayPage.Entry(AppShortcuts.appLabel(this, pkg), runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull(), false,
+                click = { closePage(); launchShortcut(pkg) }, hold = { editShortcuts() })
+        }
+        overlayPage.showSources(sources, apps, onOther = { closePage(); showSources() }, onClose = { closePage() })
+        updateCarPanel()
+    }
+
+    private fun carAllowed() = CarPanel.isEnabled(this) && SystemClock.elapsedRealtime() >= carRetryAt
+
+    /** 차량 버튼을 보일지 정하고, 실제로 화면에 보이는 동안만 DolphinControl 이 차 상태를 자주 읽게 함 */
+    private fun updateCarPanel() {
+        if (!::carPanel.isInitialized || !::btnCarAll.isInitialized) return
+        setCarShown(carAllowed() && !carUserCover)
+        val carPage = overlayPage.page == OverlayPage.Page.CAR
+        val visible = carPage || (carShown && overlayPage.page == OverlayPage.Page.NONE)
+        if (resumed && visible && playerPane.visibility == View.VISIBLE) carPanel.show() else carPanel.hide()
     }
 
     private fun setCarShown(on: Boolean) {
         if (on == carShown) return
         carShown = on
-        carPanel.view.visibility = if (on) View.VISIBLE else View.GONE
-        if (on) carPanel.show() else carPanel.hide()
+        carPanel.home.visibility = if (on) View.VISIBLE else View.GONE
         updateRadioPresets(layout = false)
-        compactInfo(on || radioShown)
+        setHead()
         applyLayout() // 버튼 크기 · 앨범 이미지 크기 다시 (안에서 부르는 updateCarPanel 은 상태가 같아 그대로)
     }
 
@@ -971,8 +989,18 @@ class MainActivity : Activity() {
      * 실제 높이를 재서 남는 만큼만 앨범 이미지를 키운다. 너무 작아지면 흐린 배경 이미지로 바꾼다.
      */
     private fun fitPlayerHeight(maxCoverDp: Int) {
-        if (carShown || radioShown) {
-            // 차량 제어 패널이 앨범 이미지 자리를 씀 (남는 높이를 모두 차지)
+        if (carShown) {
+            // 첫 화면: 곡 정보 왼쪽의 작은 앨범 이미지
+            val size = dp(if (playerContent.width < dp(360)) 84 else 112)
+            cover.layoutParams = cover.layoutParams.apply { width = size; height = size }
+            (cover.layoutParams as LinearLayout.LayoutParams).topMargin = 0
+            cover.visibility = View.VISIBLE
+            coverBackdrop.visibility = View.GONE
+            return
+        }
+        (cover.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
+        if (radioShown) {
+            // 라디오 채널 목록이 앨범 이미지 자리를 씀 (남는 높이를 모두 차지)
             cover.visibility = View.GONE
             coverBackdrop.visibility = View.GONE
             return
@@ -1046,8 +1074,8 @@ class MainActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (listOpen) resetAutoClose() // 화면을 만지면 다시 셈
-        // 재생 중 밀어서 앨범을 보는 중이거나, 멈춰 있어 패널이 닫혀 있을 때: 밀면 패널 (0.91 부터 멈춰 있어도)
-        if (carUserCover || (::carPanel.isInitialized && !carShown && carAllowed())) coverSwipe(ev)
+        // 큰 앨범 이미지를 보는 중 밀면 차량 버튼으로
+        if (carUserCover && ::overlayPage.isInitialized && overlayPage.page == OverlayPage.Page.NONE) coverSwipe(ev)
         return super.dispatchTouchEvent(ev)
     }
 
@@ -1078,7 +1106,6 @@ class MainActivity : Activity() {
                 coverSwipeX = -1f
                 if (dx > dp(60) && dx > kotlin.math.abs(ev.rawY - coverSwipeY) * 1.5f) {
                     carUserCover = false
-                    if (!isPlayingNow()) carUserPanel = true
                     updateCarPanel()
                 }
             }
@@ -1257,6 +1284,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (settingsPanel.isShowing) return settingsPanel.hide()
         if (listOpen) return upOrCloseList()
+        if (overlayPage.page != OverlayPage.Page.NONE) return closePage()
         @Suppress("DEPRECATION")
         super.onBackPressed()
     }
@@ -1283,7 +1311,6 @@ class MainActivity : Activity() {
             resetAutoClose()
         }
         if (listOpen) loadList()
-        updatePlayerChips()
     }
 
     /**
@@ -1314,7 +1341,6 @@ class MainActivity : Activity() {
         // 차량의 Spotify 는 BYD 미디어 화면에 통합돼 실행 아이콘이 없을 수 있어 앱 띄우기는 마지막 수단.
         // Spotify 는 외부 미디어 버튼 신호를 막아 두어(수신기 비공개) 라이브러리 연결로 세션 열쇠를 받아 깨운다
         if (controller?.packageName != pkg) withSpotifyController { pickSession(force = true) }
-        updatePlayerChips()
     }
 
     /**
@@ -1329,7 +1355,6 @@ class MainActivity : Activity() {
         rememberOtherApps()
         pickSession(force = true)
         if (listOpen) setListOpen(true) // 라이브러리를 FLO 것으로
-        updatePlayerChips()
     }
 
     /** 플레이어 앱 아이콘 (FLO 는 엔진 앱 대신 화면 앱 아이콘이 있으면 그것) */
@@ -1395,7 +1420,6 @@ class MainActivity : Activity() {
         if (controller?.packageName != BT_PKG) withBtController { pickSession(force = true) }
         if (btPhoneConnected() == false) toast(getString(R.string.bt_no_phone))
         if (listOpen) setListOpen(true) // 라이브러리를 블루투스 것으로
-        updatePlayerChips()
     }
 
     /** 진단 로그용: 고른 플레이어 · 보이는 재생 세션 · 블루투스 상태 */
@@ -1434,7 +1458,6 @@ class MainActivity : Activity() {
         pin(MEDIA_PKG)
         rememberOtherApps()
         pickSession(force = true)
-        updatePlayerChips()
         if (c != null && looksLikeRadio(c)) {
             val st = c.playbackState?.state
             if (st != PlaybackState.STATE_PLAYING && st != PlaybackState.STATE_BUFFERING) c.transportControls.play()
@@ -1495,30 +1518,18 @@ class MainActivity : Activity() {
         c.extras?.keySet()?.let { if (it.isNotEmpty()) append(" · extras=${it.joinToString(",")}") }
     }
 
-    /**
-     * 위쪽 음악 소스 버튼 (0.68): 설정에서 고른 것만 보인다. 블루투스 · 라디오 · FLO 는 이 차에 있을 때만
-     * (라디오 = 미디어센터에 라디오 화면, 블루투스 = 블루투스 음악 플레이어, FLO = FLO 엔진 앱).
-     */
-    private fun updateRailButtons() {
-        if (!::btnIRadio.isInitialized) return
-        val shown = railSources()
-        val buttons = mapOf("spotify" to btnSpotify, "flo" to btnFlo, "youtube" to btnYt, "usb" to btnLocal, "bt" to btnBt,
-            "radio" to btnRadio, "iradio" to btnIRadio, "ytmusic" to btnYtMusic)
-        // 사용자가 정한 순서대로 줄 맨 앞부터 다시 놓음 (0.78). 첫 번째로 보이는 버튼은 왼쪽 여백 없이
-        val rail = btnSpotify.parent as LinearLayout
-        var first = true
-        railOrder().forEachIndexed { i, k ->
-            val v = buttons[k] ?: return@forEachIndexed
-            v.visibility = if (k in shown) View.VISIBLE else View.GONE
-            if (rail.indexOfChild(v) != i) {
-                rail.removeView(v)
-                rail.addView(v, i)
-            }
-            (v.layoutParams as LinearLayout.LayoutParams).marginStart = if (first && k in shown) 0 else dp(4)
-            if (k in shown) first = false
-        }
-        rail.requestLayout()
-    }
+    /** 음악 소스 그림 (FLO 는 차에 깔린 앱 아이콘) */
+    private fun sourceDrawable(k: String): android.graphics.drawable.Drawable? =
+        (if (k == "flo") playerIcon(FLO_PKG) else null) ?: getDrawable(when (k) {
+            "spotify" -> R.drawable.ic_logo_spotify
+            "youtube" -> R.drawable.ic_logo_youtube
+            "usb" -> R.drawable.ic_logo_usb
+            "bt" -> R.drawable.ic_logo_bt
+            "radio" -> R.drawable.ic_logo_radio
+            "iradio" -> R.drawable.ic_logo_iradio
+            "ytmusic" -> R.drawable.ic_logo_ytmusic
+            else -> R.drawable.ic_music
+        })
 
     /** 위쪽 음악 버튼 순서: 저장한 순서 + 새로 생긴 소스(기본 순서 자리) */
     private fun railOrder(): List<String> {
@@ -1560,16 +1571,6 @@ class MainActivity : Activity() {
         val order = railOrder().toMutableList()
         val on = HashMap<String, Boolean>().apply { order.forEach { put(it, it !in hiddenSources()) } }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), 0) }
-        fun icon(k: String) = when (k) {
-            "spotify" -> R.drawable.ic_logo_spotify
-            "youtube" -> R.drawable.ic_logo_youtube
-            "usb" -> R.drawable.ic_logo_usb
-            "bt" -> R.drawable.ic_logo_bt
-            "radio" -> R.drawable.ic_logo_radio
-            "iradio" -> R.drawable.ic_logo_iradio
-            "ytmusic" -> R.drawable.ic_logo_ytmusic
-            else -> R.drawable.ic_music
-        }
         fun render() {
             list.removeAllViews()
             val shown = order.filter { it in avail }
@@ -1582,7 +1583,7 @@ class MainActivity : Activity() {
                         setOnCheckedChangeListener { _, c -> on[k] = c }
                     })
                     addView(ImageView(this@MainActivity).apply {
-                        if (k == "flo") playerIcon(FLO_PKG)?.let { setImageDrawable(it) } ?: setImageResource(icon(k)) else setImageResource(icon(k))
+                        setImageDrawable(sourceDrawable(k))
                     }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(4); marginEnd = dp(10) })
                     addView(TextView(this@MainActivity).apply {
                         text = sourceLabel(k)
@@ -1630,7 +1631,7 @@ class MainActivity : Activity() {
             val hidden = hiddenSources().filter { it !in avail } + avail.filter { on[it] != true }
             prefs.edit().putStringSet("rail_hidden", hidden.toSet())
                 .putString("rail_order", order.joinToString(",")).apply()
-            updateRailButtons()
+            if (overlayPage.page == OverlayPage.Page.SOURCES) openSourcesPage()
             settingsPanel.refresh()
             dlg.dismiss()
         }
@@ -1706,7 +1707,6 @@ class MainActivity : Activity() {
         if (!IRadioEngine.playing && !IRadioEngine.buffering) IRadioEngine.play(this, IRadioEngine.station ?: IRadioEngine.lastStation(this))
         pickSession(force = true)
         main.postDelayed({ if (pinned() == IRADIO_KEY) pickSession(force = true) }, 600) // 새 세션이 목록에 늦게 보일 때
-        updatePlayerChips()
         updateRadioPresets()
         if (listOpen) {
             followPlayer()
@@ -1722,7 +1722,6 @@ class MainActivity : Activity() {
         }
         IRadioEngine.play(this, s)
         pickSession(force = true)
-        updatePlayerChips()
         onIRadioChanged()
         if (listOpen && listMode == ListMode.IRADIO) resetAutoClose()
     }
@@ -1972,7 +1971,6 @@ class MainActivity : Activity() {
             resetAutoClose()
         }
         if (listOpen) loadList()
-        updatePlayerChips()
     }
 
     private fun storagePermissions(): Array<String> =
@@ -2093,17 +2091,6 @@ class MainActivity : Activity() {
         if (key(c) == pinnedPkg || c.playbackState?.state != PlaybackState.STATE_PLAYING) return false
         pin(key(c))
         return true
-    }
-
-    private fun updatePlayerChips() {
-        val player = currentPlayer()
-        btnYtMusic.isActivated = player == packageName
-        btnSpotify.isActivated = player != null && player.startsWith("com.spotify")
-        btnLocal.isActivated = player == LOCAL_KEY
-        btnBt.isActivated = player == BT_PKG
-        if (::btnRadio.isInitialized) btnRadio.isActivated = player == MEDIA_PKG
-        if (::btnIRadio.isInitialized) btnIRadio.isActivated = player == IRADIO_KEY
-        if (::btnFlo.isInitialized) btnFlo.isActivated = player == FLO_PKG
     }
 
     private fun showYtLibrary() {
@@ -2576,7 +2563,6 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         sendVideoHint(force = true)
-        updateRailButtons() // 차에 생기거나 없어진 소스 반영
         // 설치 · 업데이트 뒤 처음: 이용 안내에 동의(카페 닉네임 포함)해야 권한 설정 · 재생을 시작한다 (0.58)
         if (!termsAgreed()) return showTerms(firstRun = true)
         CafeRegister.onAppStart(this) // 닉네임을 이 버전에 아직 안 보냈으면 한 번 보냄 (중복은 안에서 막음)
@@ -2588,28 +2574,11 @@ class MainActivity : Activity() {
         }
         refreshAccess()
         resetAutoClose()
-        refreshShortcuts() // 앱을 지웠거나 새로 깔았을 때
+        if (overlayPage.page == OverlayPage.Page.SOURCES) openSourcesPage() // 앱을 지웠거나 새로 깔았을 때
         ReturnBubble.hide(this) // 돌아왔으면 '돌아가기' 버튼은 치움
     }
 
     // ---- 앱 바로가기 (위쪽 버튼 줄 오른쪽) ----
-
-    /** 바로가기 버튼 다시 그리기. 누르면 실행, 길게 누르면 고르기 */
-    private fun refreshShortcuts() {
-        appShortcuts.removeAllViews()
-        AppShortcuts.list(this).forEachIndexed { i, pkg ->
-            val icon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull() ?: return@forEachIndexed
-            appShortcuts.addView(ImageButton(this).apply {
-                setImageDrawable(icon)
-                setBackgroundResource(R.drawable.bg_player_icon)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                contentDescription = AppShortcuts.appLabel(this@MainActivity, pkg)
-                setOnClickListener { launchShortcut(pkg) }
-                setOnLongClickListener { editShortcuts(); true }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { if (i > 0) marginStart = dp(4) })
-        }
-    }
 
     private fun launchShortcut(pkg: String) {
         val i = AppShortcuts.launchIntent(this, pkg) ?: return toast(getString(R.string.shortcut_missing))
@@ -2641,7 +2610,7 @@ class MainActivity : Activity() {
             }
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 AppShortcuts.set(this, chosen)
-                refreshShortcuts()
+                if (overlayPage.page == OverlayPage.Page.SOURCES) openSourcesPage()
                 settingsPanel.refresh()
             }
             .setNegativeButton(R.string.close, null)
@@ -2857,9 +2826,11 @@ class MainActivity : Activity() {
         override fun favoritesChanged() = renderFavorites()
         override fun carPanelChanged() {
             carRetryAt = 0L
+            carUserCover = false
             updateCarPanel()
-            applyLayout() // 재생 버튼 크기 (패널을 켜면 앨범 이미지일 때도 작게)
+            applyLayout()
         }
+        override fun editCarHome() = carPanel.editHome()
         override fun checkUpdate() = AppUpdater.checkManual(this@MainActivity)
         override fun regrant() {
             setupPanel.visibility = View.VISIBLE
@@ -3091,6 +3062,13 @@ class MainActivity : Activity() {
 
     // ---- 재생 제어 ----
 
+    private fun skipNext() {
+        controller?.transportControls?.skipToNext()
+            ?: if (isSpotifyPlayer()) withSpotifyController { it.transportControls.skipToNext() }
+            else if (pinned() == BT_PKG) withBtController { it.transportControls.skipToNext() }
+            else mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+    }
+
     private fun togglePlay() {
         val c = controller ?: return when (val p = pinned()) {
             null, packageName -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
@@ -3150,11 +3128,15 @@ class MainActivity : Activity() {
     private val onHangulName: () -> Unit = { renderMetadata() }
 
     private fun renderMetadata() {
+        renderSong()
+        overlayPage.setSong(title.text, artist.text)
+    }
+
+    private fun renderSong() {
         val c = controller
         val m = c?.metadata
         sourceLabel.text = c?.let { appLabel(key(it)) }
             ?: pinned()?.let { appLabel(it) } ?: getString(R.string.no_session)
-        updatePlayerChips()
         updateRadioPresets()
         when (val p = currentPlayer()) {
             LOCAL_KEY -> sourceIcon.setImageResource(R.drawable.ic_logo_usb)
@@ -3171,6 +3153,8 @@ class MainActivity : Activity() {
             title.setText(R.string.nothing_playing)
             artist.setText(if (currentPlayer() == BT_PKG) R.string.bt_start else R.string.start_music)
             cover.setImageResource(R.drawable.ic_music)
+            overlayPage.miniCover.tag = null
+            overlayPage.miniCover.setImageResource(R.drawable.ic_music)
             coverBackdrop.tag = null
             coverBackdrop.setImageDrawable(null)
             return
@@ -3198,6 +3182,7 @@ class MainActivity : Activity() {
         val artUri = (m.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
             ?: m.getString(MediaMetadata.METADATA_KEY_ART_URI))?.let(Uri::parse) ?: desc.iconUri
         images.load(cover, art, artUri, R.drawable.ic_music)
+        images.load(overlayPage.miniCover, art, artUri, R.drawable.ic_music)
         images.load(coverBackdrop, art, artUri, android.R.color.transparent)
     }
 
@@ -3205,6 +3190,7 @@ class MainActivity : Activity() {
         val state = controller?.playbackState
         val playing = state?.state == PlaybackState.STATE_PLAYING || state?.state == PlaybackState.STATE_BUFFERING
         btnPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        overlayPage.setPlaying(playing)
         if (currentPlayer() == LOCAL_KEY) shuffleOn = LocalEngine.shuffleEnabled // USB/SD 는 실제 셔플 상태
         btnShuffle.isActivated = shuffleOn
         renderProgress()
