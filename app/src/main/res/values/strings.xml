@@ -172,8 +172,10 @@
     <string name="set_ticker_need_perm">다른 앱 위에 표시 권한이 필요합니다. 설정 → 권한 다시 설정을 먼저 해 주세요</string>
     <string name="grant_no_dialog">차량에 ‘USB 디버깅 허용’ 창이 뜨지 않았습니다.\n차량 ADB 가 허용 창을 띄울 수 없는 상태입니다 (차량을 오래 켜 두면 생길 수 있어요).\n→ 차량을 완전히 껐다 켠 뒤(또는 개발자 옵션에서 USB 디버깅을 껐다 켠 뒤) 다시 시도해 주세요.\n※ 그 뒤 5555 접속이 안 되면 PC 에서 한 번 ‘adb tcpip 5555’ 가 필요할 수 있습니다.\n\n(기록은 Download/D-Player/logs 에 저장됨 · 탭하면 연결 로그)</string>
     <string name="adb_log_saved">기록 저장: %1$s</string>
-    <string name="set_diag">진단 로그 저장</string>
-    <string name="set_diag_desc">지금 차량 ADB 상태를 시험해 보고 Download/D-Player/logs 에 저장 (문제 분석용, 최근 5개만 보관)</string>
+    <string name="set_diag">진단 로그 저장 · 보내기</string>
+    <string name="set_telegram">텔레그램 봇</string>
+    <string name="set_diag_send">텔레그램으로 보내기</string>
+    <string name="set_diag_desc">지금 차량 ADB 상태를 시험해 보고 Download/D-Player/logs 에 저장하고, 원하면 텔레그램으로 보냅니다 (문제 분석용, 최근 5개만 보관)</string>
     <string name="set_clean">삭제 전 정리</string>
     <string name="set_clean_desc">D-Player 를 지우기 전에 누르면 앱을 지워도 남는 진단 파일 · 차량 임시 파일까지 지웁니다</string>
     <string name="set_clean_btn">정리</string>

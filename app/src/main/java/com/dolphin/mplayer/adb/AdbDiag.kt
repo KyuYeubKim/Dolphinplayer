@@ -112,12 +112,21 @@ object AdbDiag {
      * 진단 파일 저장. kind 는 파일 이름에 들어갈 종류(grant, split 등). 저장한 위치(사람이 읽을 경로) 또는 null.
      * 백그라운드 스레드에서 불러도 된다.
      */
-    fun save(c: Context, kind: String, body: String): String? {
+    fun save(c: Context, kind: String, body: String): String? = make(c, kind, body).path
+
+    /** 만든 진단 파일 (0.99). path 가 null 이면 저장은 못 했지만 text 는 보낼 수 있음 */
+    class Saved(val name: String, val text: String, val path: String?)
+
+    fun make(c: Context, kind: String, body: String): Saved {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val name = "adb-$kind-$stamp.txt"
         val text = "D-Player ADB 진단 ($kind) · " +
             SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()) + "\n\n" +
             "[환경]\n" + environment(c) + "\n" + body + "\n"
+        return Saved(name, text, store(c, name, text))
+    }
+
+    private fun store(c: Context, name: String, text: String): String? {
         return runCatching {
             if (Build.VERSION.SDK_INT >= 29) {
                 val values = ContentValues().apply {

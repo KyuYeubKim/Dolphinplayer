@@ -17,9 +17,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -489,19 +491,42 @@ object YtEngine : YtService.Source {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0")
             .setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000)
-        val resolving = ResolvingDataSource.Factory(http) { spec ->
-            if (spec.uri.scheme != "yt") spec
-            else {
-                val s = try {
-                    YtStreams.audio(spec.uri.schemeSpecificPart)
-                } catch (e: Exception) {
-                    throw IOException("재생 주소를 못 받음: ${why(e)}", e)
-                }
-                spec.withUri(Uri.parse(s.url))
+        return CacheDataSource.Factory().setCache(c).setUpstreamDataSourceFactory { RenewingSource(http.createDataSource()) }
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+
+    /**
+     * yt:<id> 를 실제 주소로 바꿔 여는 소스 (0.99). 미리 받아 둔 주소가 나중에 403 으로 거부되는 일이 잦아
+     * (차 기록 2026-12-29: 앞 1분만 나오고 끊김), 거부되면 그 자리에서 주소를 새로 받아 이어 연다.
+     * 재생은 이보다 수십 초 앞서 받아 둔 부분을 쓰고 있어 끊기지 않는다.
+     */
+    private class RenewingSource(private val http: HttpDataSource) : DataSource {
+        override fun open(spec: DataSpec): Long {
+            if (spec.uri.scheme != "yt") return http.open(spec)
+            val id = spec.uri.schemeSpecificPart
+            val url = address(id)
+            return try {
+                http.open(spec.withUri(Uri.parse(url)))
+            } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                if (e.responseCode != 403 && e.responseCode != 410) throw e
+                YtLog.e("재생 주소 거부됨 $id (${e.responseCode}, ${spec.position / 1000}KB부터) → 새 주소로 이어 받기")
+                http.close()
+                YtStreams.forget(id, url)
+                http.open(spec.withUri(Uri.parse(address(id))))
             }
         }
-        return CacheDataSource.Factory().setCache(c).setUpstreamDataSourceFactory(resolving)
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+        private fun address(id: String) = try {
+            YtStreams.audio(id).url
+        } catch (e: Exception) {
+            throw IOException("재생 주소를 못 받음: ${why(e)}", e)
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int) = http.read(buffer, offset, length)
+        override fun getUri(): Uri? = http.uri
+        override fun getResponseHeaders(): Map<String, List<String>> = http.responseHeaders
+        override fun addTransferListener(l: TransferListener) = http.addTransferListener(l)
+        override fun close() = http.close()
     }
 
     private fun ensureMusic(): ExoPlayer {

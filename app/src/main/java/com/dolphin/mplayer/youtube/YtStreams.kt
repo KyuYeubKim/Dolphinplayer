@@ -50,6 +50,11 @@ object YtStreams {
         audioCache[videoId]?.let { System.currentTimeMillis() < it.expiresAt - 600_000 } == true
     }
 
+    /** 거부된 주소만 버림 (그 사이 다른 스레드가 새로 받아 둔 주소는 그대로, 0.99) */
+    fun forget(videoId: String, url: String) = synchronized(audioCache) {
+        if (audioCache[videoId]?.url == url) audioCache.remove(videoId)
+    }
+
     fun forget(videoId: String) = synchronized(audioCache) { audioCache.remove(videoId) }
 
     /** 곡의 소리 주소 (백그라운드에서). AAC 128k(가벼운 하드웨어 디코딩) 우선, 없으면 가장 좋은 소리 */

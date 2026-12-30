@@ -2863,7 +2863,9 @@ class MainActivity : Activity() {
                 val probe = AdbClient(this@MainActivity)
                 val r = probe.connect() // 허용 창 없이 지금 키로 접속되는지만 시험
                 // 시스템이 보는 재생 세션 · 블루투스 음악 상태 (블루투스 세션은 휴대폰이 틀기 전엔 앱 목록에 안 보여서)
-                val sys = if (probe.isConnected) runCatching {
+                // (승인 안 된 연결도 소켓은 열려 있으므로 isConnected 가 아니라 접속 결과로 판단, 0.99)
+                val ok = r == AdbClient.Result.OK
+                val sys = if (ok) runCatching {
                     val ms = probe.shell("dumpsys media_session").lines()
                     val from = ms.indexOfFirst { "Sessions Stack" in it }.coerceAtLeast(0)
                     val bt = probe.shell("dumpsys bluetooth_manager | grep -i -E 'a2dpsink|avrcpcontroller|mediabrowser|state:|enabled:' | head -40")
@@ -2872,24 +2874,40 @@ class MainActivity : Activity() {
                         probe.shell("dumpsys audio | grep -E 'requestAudioFocus|abandonAudioFocus|dispatching|loss' | tail -40")
                     "[시스템 재생 세션]\n" + ms.drop(from).take(150).joinToString("\n") + "\n\n[시스템 블루투스]\n" + bt +
                         "\n\n[오디오 포커스]\n" + focus
-                }.getOrElse { "(시스템 정보 못 읽음: ${it.message})" } else "(ADB 연결 안 됨 → 시스템 정보 없음)"
-                if (probe.isConnected) AdbDiag.cleanCarTmp(probe) // 예전 버전이 차에 남긴 임시 기록도 지움
+                }.getOrElse { "(시스템 정보 못 읽음: ${it.message})" } else "(ADB 연결 안 됨: $r → 시스템 정보 없음)"
+                if (ok) AdbDiag.cleanCarTmp(probe) // 예전 버전이 차에 남긴 임시 기록도 지움
                 probe.close()
-                val path = AdbDiag.save(this@MainActivity, "manual",
+                val file = AdbDiag.make(this@MainActivity, "manual",
                     "[지금 접속 시험] $r\n${probe.log}\n[마지막 권한 설정 기록]\n${lastAdbLog.ifEmpty { "(없음)" }}\n\n" +
                         "[재생 앱 · 블루투스]\n$players\n\n$sys\n\n" +
                         "[YouTube · YouTube Music 동작 기록 (최근 800줄, 앱이 꺼져도 남음)]\n" +
                         com.dolphin.mplayer.youtube.YtLog.dump())
                 main.post {
-                    if (path == null) toast(getString(R.string.set_diag_failed))
-                    else AlertDialog.Builder(this@MainActivity)
+                    if (isFinishing || isDestroyed) return@post
+                    AlertDialog.Builder(this@MainActivity)
                         .setTitle(R.string.set_diag)
-                        .setMessage(getString(R.string.adb_log_saved, path) + "\n\n[지금 접속 시험] $r\n" + probe.log)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                        .setMessage((file.path?.let { getString(R.string.adb_log_saved, it) } ?: getString(R.string.set_diag_failed)) +
+                            "\n\n[지금 접속 시험] $r\n" + probe.log)
+                        .setPositiveButton(R.string.close, null)
+                        .setNeutralButton(R.string.set_diag_send) { _, _ -> sendDiagnostics(file) }
+                        .show().also { bigButtons(it) }
                 }
             }.start()
         }
+
+        /** 봇이 아직 없으면 설정 창을 먼저 열고, 저장하면 이어서 보냄 (0.99) */
+        private fun sendDiagnostics(file: AdbDiag.Saved) {
+            val send = {
+                Telegram.sendText(this@MainActivity, file.name, file.text, "D-Player ${AppUpdater.currentVersion(this@MainActivity)} 진단")
+            }
+            if (Telegram.canSend(this@MainActivity)) send()
+            else openTelegramSetup { if (Telegram.canSend(this@MainActivity)) send() }
+        }
+
+        private fun openTelegramSetup(saved: () -> Unit) =
+            bigButtons(Telegram.setup(this@MainActivity) { settingsPanel.refresh(); saved() })
+
+        override fun telegramSetup() = openTelegramSetup {}
 
         /**
          * 삭제 전 정리: 앱을 지워도 남는 것(공용 Download 폴더의 진단 파일, 차의 /data/local/tmp 임시 파일)을 지운다.

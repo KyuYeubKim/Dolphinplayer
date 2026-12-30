@@ -29,6 +29,8 @@ class SettingsPanel(private val a: Activity, private val actions: Actions) {
         fun regrant()
         fun openListenerSettings()
         fun saveDiagnostics()
+        /** 진단 로그를 받을 텔레그램 봇 (0.99) */
+        fun telegramSetup()
         fun cleanBeforeUninstall()
         fun ytLogin()
         fun ytLogout()
@@ -234,6 +236,8 @@ class SettingsPanel(private val a: Activity, private val actions: Actions) {
                 trailing = chevron()) { actions.openListenerSettings() },
             row(icon(R.drawable.ic_doc), s(R.string.set_diag), s(R.string.set_diag_desc),
                 trailing = action(s(R.string.set_check)) { actions.saveDiagnostics() }),
+            row(icon(R.drawable.ic_bell), s(R.string.set_telegram), Telegram.summary(a),
+                trailing = chevron()) { actions.telegramSetup() },
         )
     }
 
